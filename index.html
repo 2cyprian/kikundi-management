@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kikundi</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="empty" style="padding:40px;text-align:center;color:var(--muted)">
+    Loading…
+  </div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script>
+    (function boot() {
+      const user = requireSession();
+      if (!user) return;
+      // If no group selected, force group selection first
+      if (!currentGroup()) {
+        location.replace('modules/groups/index.html');
+      } else {
+        location.replace('modules/dashboard/index.html');
+      }
+    })();
+  </script>
+</body>
+</html>

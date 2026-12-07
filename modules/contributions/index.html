@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Contributions · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    let KIND = 'weekly';
+    if (mountShell('contributions')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const [{ members }, { contributions }] = await Promise.all([
+          api('members.list', { group_id: g }),
+          api('contributions.list', { group_id: g, kind: KIND })
+        ]);
+        const periodLabel = KIND === 'weekly' ? 'week' : 'month';
+
+        root.innerHTML = `
+          <div class="toolbar">
+            <button data-kind="weekly"  class="${KIND==='weekly'?'':'ghost'}">Weekly</button>
+            <button data-kind="monthly" class="${KIND==='monthly'?'':'ghost'}">Monthly</button>
+            <span class="spacer"></span>
+            <button id="gen" class="secondary">
+              Generate ${periodLabel} schedule
+            </button>
+            <button id="csv" class="ghost">Export CSV</button>
+          </div>
+          ${tableHtml([
+            { key:'contribution_period', label:'Period' },
+            { key:'member_id', label:'Member', render: r =>
+              esc(members.find(m=>m.member_id===r.member_id)?.full_name || r.member_id) },
+            { key:'expected_amount', label:'Expected', num:true,
+              render: r => fmtTZS(r.expected_amount) },
+            { key:'paid_amount', label:'Paid', num:true,
+              render: r => fmtTZS(r.paid_amount) },
+            { key:'status', label:'Status', render: r => pill(r.status) },
+            { key:'_a', label:'', render: r =>
+              `<button class="small" data-pay="${esc(r.contribution_id)}"
+                       data-max="${r.expected_amount}">Record payment</button>` }
+          ], contributions)}
+        `;
+
+        root.querySelectorAll('[data-kind]').forEach(b => {
+          b.onclick = () => { KIND = b.dataset.kind; bootstrap(); };
+        });
+        root.querySelector('#gen').onclick = async () => {
+          try {
+            const res = await api('contributions.generate',
+              { group_id: g, kind: KIND });
+            toast(`Created ${res.created} row(s)`);
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+        root.querySelector('#csv').onclick = () =>
+          downloadCSV(KIND + '-contributions.csv',
+            ['contribution_period','member_id','expected_amount','paid_amount','status'],
+            contributions);
+        root.querySelectorAll('[data-pay]').forEach(b => {
+          b.onclick = async () => {
+            const amt = prompt('Amount received (TSh):', b.dataset.max);
+            if (!amt) return;
+            const method = prompt('Payment method:', 'cash') || 'cash';
+            try {
+              await api('contributions.pay', {
+                contribution_id: b.dataset.pay,
+                paid_amount: Number(amt),
+                method, reference: ''
+              });
+              toast('Payment recorded');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

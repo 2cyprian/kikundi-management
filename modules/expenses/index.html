@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Expenses · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('expenses')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const { expenses } = await api('expenses.list', { group_id: g });
+        root.innerHTML = `
+          <form id="new-expense">
+            <fieldset><legend>Record expense</legend>
+              <div class="row-3">
+                <div class="field"><label>Fund</label>
+                  <select name="fund_category">
+                    <option value="emergency">Emergency</option>
+                    <option value="operations">Operations</option>
+                    <option value="loan_fund">Loan Fund</option>
+                    <option value="other">Other</option>
+                  </select></div>
+                <div class="field"><label>Date</label>
+                  <input name="date" type="date"
+                    value="${new Date().toISOString().slice(0,10)}" required></div>
+                <div class="field"><label>Amount (TSh)</label>
+                  <input name="amount" type="number" min="1" required></div>
+              </div>
+              <div class="field"><label>Description</label>
+                <textarea name="description" required></textarea></div>
+              <div class="row">
+                <div class="field"><label>Approval reference</label>
+                  <input name="approval"></div>
+                <div class="field"><label>Supporting reference</label>
+                  <input name="reference"></div>
+              </div>
+              <button>Save expense</button>
+            </fieldset>
+          </form>
+          ${tableHtml([
+            { key:'date', label:'Date', render: r => fmtDate(r.date) },
+            { key:'fund_category', label:'Fund' },
+            { key:'description', label:'Description' },
+            { key:'amount', label:'Amount', num:true,
+              render: r => fmtTZS(r.amount) }
+          ], expenses)}
+        `;
+        root.querySelector('#new-expense').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('expenses.create', {
+              group_id: g, fund_category: fd.get('fund_category'),
+              date: fd.get('date'), amount: Number(fd.get('amount')),
+              description: fd.get('description'),
+              approval: fd.get('approval'),
+              reference: fd.get('reference')
+            });
+            toast('Expense recorded');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

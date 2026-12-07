@@ -1,10 +1,3 @@
-/* Group context (per session) — persisted in localStorage */
-function currentGroup() {
-  const u = currentUser();
-  return localStorage.getItem('kikundi_group') || (u && u.group_id) || '';
-}
-function setCurrentGroup(id) { localStorage.setItem('kikundi_group', id); }
-
 const PAGES = {};
 
 /* ============================ DASHBOARD ============================ */

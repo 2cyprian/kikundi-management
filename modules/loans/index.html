@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Loans · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('loans')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const [{ members }, { loans }] = await Promise.all([
+          api('members.list', { group_id: g }),
+          api('loans.list', { group_id: g })
+        ]);
+        const memberOpts = members.map(m =>
+          `<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('');
+        root.innerHTML = `
+          <form id="new-loan">
+            <fieldset><legend>Issue loan (collateral-checked)</legend>
+              <div class="row">
+                <div class="field"><label>Member</label>
+                  <select name="member_id" required>${memberOpts}</select></div>
+                <div class="field"><label>Principal (TSh)</label>
+                  <input name="principal" type="number" min="1" required></div>
+              </div>
+              <div class="row-3">
+                <div class="field"><label>Interest rate (%)</label>
+                  <input name="interest_rate" type="number" value="5" required></div>
+                <div class="field"><label>Period (months)</label>
+                  <input name="months" type="number" value="3" required></div>
+                <div class="field"><label>Reference</label>
+                  <input name="reference"></div>
+              </div>
+              <button>Disburse loan</button>
+            </fieldset>
+          </form>
+          ${tableHtml([
+            { key:'loan_date', label:'Date', render: r => fmtDate(r.loan_date) },
+            { key:'member_id', label:'Member', render: r =>
+              esc(members.find(m=>m.member_id===r.member_id)?.full_name || r.member_id) },
+            { key:'principal', label:'Principal', num:true,
+              render: r => fmtTZS(r.principal) },
+            { key:'total_due', label:'Total Due', num:true,
+              render: r => fmtTZS(r.total_due) },
+            { key:'due_date', label:'Due', render: r => fmtDate(r.due_date) },
+            { key:'status', label:'Status', render: r => pill(r.status) }
+          ], loans)}
+        `;
+        root.querySelector('#new-loan').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('loans.issue', {
+              group_id: g, member_id: fd.get('member_id'),
+              principal: Number(fd.get('principal')),
+              interest_rate: Number(fd.get('interest_rate')),
+              months: Number(fd.get('months')),
+              reference: fd.get('reference')
+            });
+            toast('Loan disbursed');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Settings · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('settings')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const { rules } = await api('rules.list', { group_id: g });
+        root.innerHTML = `
+          <form id="new-rule">
+            <fieldset><legend>Add contribution rule</legend>
+              <div class="row-3">
+                <div class="field"><label>Fund</label>
+                  <select name="fund_type">
+                    <option value="emergency">Emergency</option>
+                    <option value="operations">Operations</option>
+                  </select></div>
+                <div class="field"><label>Category</label>
+                  <select name="contributor_category">
+                    <option value="family">Family</option>
+                    <option value="other">Other</option>
+                  </select></div>
+                <div class="field"><label>Frequency</label>
+                  <select name="frequency">
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select></div>
+              </div>
+              <div class="row">
+                <div class="field"><label>Amount (TSh)</label>
+                  <input name="amount" type="number" min="1" required></div>
+                <div class="field"><label>Effective from</label>
+                  <input name="effective_from" type="date"
+                    value="${new Date().toISOString().slice(0,10)}" required></div>
+              </div>
+              <button>Save rule</button>
+            </fieldset>
+          </form>
+          <div class="toolbar"><strong>Active rules</strong></div>
+          ${tableHtml([
+            { key:'fund_type', label:'Fund' },
+            { key:'contributor_category', label:'Category' },
+            { key:'frequency', label:'Frequency' },
+            { key:'amount', label:'Amount', num:true,
+              render: r => fmtTZS(r.amount) },
+            { key:'effective_from', label:'From',
+              render: r => fmtDate(r.effective_from) },
+            { key:'status', label:'Status', render: r => pill(r.status) }
+          ], rules)}
+        `;
+        root.querySelector('#new-rule').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('rules.create', {
+              group_id: g, fund_type: fd.get('fund_type'),
+              contributor_category: fd.get('contributor_category'),
+              frequency: fd.get('frequency'),
+              amount: Number(fd.get('amount')),
+              effective_from: fd.get('effective_from')
+            });
+            toast('Rule saved');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

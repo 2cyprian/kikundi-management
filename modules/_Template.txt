@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MODULE_NAME · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <!-- MODULE CONTENT GOES HERE -->
+    <div class="empty">Loading module…</div>
+  </div>
+
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('MODULE_ID', 'MODULE_TITLE')) {
+      // MODULE BOOTSTRAP HERE
+    }
+  </script>
+</body>
+</html>

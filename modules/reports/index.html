@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reports · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('reports')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      root.innerHTML = `
+        <form id="report-form">
+          <fieldset><legend>Generate report</legend>
+            <div class="row-3">
+              <div class="field"><label>Type</label>
+                <select name="type">
+                  <option value="share_capital">Share capital</option>
+                  <option value="weekly_collection">Weekly collection</option>
+                  <option value="monthly_collection">Monthly collection</option>
+                  <option value="loan_outstanding">Loan outstanding</option>
+                  <option value="expenses">Expenses</option>
+                </select></div>
+              <div class="field"><label>From</label>
+                <input name="from" type="date"></div>
+              <div class="field"><label>To</label>
+                <input name="to" type="date"></div>
+            </div>
+            <button>Run</button>
+            <button type="button" id="csv" class="ghost" disabled>Export CSV</button>
+            <button type="button" id="print" class="ghost" disabled>Print / PDF</button>
+          </fieldset>
+        </form>
+        <div id="out"></div>
+      `;
+      let last = { rows: [], columns: [] };
+      root.querySelector('#report-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try {
+          const res = await api('reports.run', {
+            group_id: g, type: fd.get('type'),
+            from: fd.get('from'), to: fd.get('to')
+          });
+          last = res;
+          document.getElementById('out').innerHTML = tableHtml(
+            res.columns.map(c => ({ key: c, label: c.replace(/_/g,' ') })),
+            res.rows);
+          document.getElementById('csv').disabled = !res.rows.length;
+          document.getElementById('print').disabled = !res.rows.length;
+        } catch (err) { toast(err.message, 'error'); }
+      };
+      root.querySelector('#csv').onclick = () =>
+        downloadCSV('report.csv', last.columns, last.rows);
+      root.querySelector('#print').onclick = () => {
+        const w = window.open('', '_blank');
+        w.document.write(`
+          <html><head><title>Report</title>
+          <link rel="stylesheet" href="../../assets/css/app.css"></head>
+          <body>${document.getElementById('out').innerHTML}<\/body><\/html>`);
+        w.document.close(); w.print();
+      };
+    }
+  </script>
+</body>
+</html>

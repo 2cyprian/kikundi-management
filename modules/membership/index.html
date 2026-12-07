@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fund Membership · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('membership')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const [{ members }, { memberships }, { rules }] = await Promise.all([
+          api('members.list', { group_id: g }),
+          api('membership.list', { group_id: g }),
+          api('rules.list', { group_id: g })
+        ]);
+        const memberOpts = members.map(m =>
+          `<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('');
+        const ruleOpts = rules.map(r =>
+          `<option value="${esc(r.rule_id)}">
+             ${esc(r.fund_type)} / ${esc(r.contributor_category)}
+             — TSh ${Number(r.amount).toLocaleString()} ${esc(r.frequency)}
+           </option>`).join('');
+
+        root.innerHTML = `
+          <form id="new-fm">
+            <fieldset><legend>Register fund membership</legend>
+              <div class="row">
+                <div class="field"><label>Member</label>
+                  <select name="member_id" required>${memberOpts}</select></div>
+                <div class="field"><label>Plan</label>
+                  <select name="rule_id" required>${ruleOpts}</select></div>
+              </div>
+              <div class="row">
+                <div class="field"><label>Start</label>
+                  <input name="start_date" type="date"
+                    value="${new Date().toISOString().slice(0,10)}" required></div>
+                <div class="field"><label>End (optional)</label>
+                  <input name="end_date" type="date"></div>
+              </div>
+              <button>Add membership</button>
+            </fieldset>
+          </form>
+          ${tableHtml([
+            { key:'member_id', label:'Member', render: r =>
+              esc(members.find(m=>m.member_id===r.member_id)?.full_name || r.member_id) },
+            { key:'fund_type', label:'Fund' },
+            { key:'contributor_category', label:'Category' },
+            { key:'contribution_frequency', label:'Frequency' },
+            { key:'contribution_amount', label:'Amount', num:true,
+              render: r => fmtTZS(r.contribution_amount) },
+            { key:'status', label:'Status', render: r => pill(r.status) }
+          ], memberships)}
+        `;
+        root.querySelector('#new-fm').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const rule = rules.find(r => r.rule_id === fd.get('rule_id'));
+          try {
+            await api('membership.create', {
+              group_id: g,
+              member_id: fd.get('member_id'),
+              fund_type: rule.fund_type,
+              contributor_category: rule.contributor_category,
+              start_date: fd.get('start_date'),
+              end_date: fd.get('end_date') || ''
+            });
+            toast('Membership added');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -401,6 +401,8 @@ Use unique transaction IDs and idempotency checks to prevent duplicate payments.
 
 The frontend must never access private Google Sheets directly.
 
+Because the frontend is served as static files, it cannot read `.env` or `process.env` at runtime. Run `npm run build:config` before serving or deploying to generate `assets/js/config.js` from `GOOGLE_SCRIPT_URL` and `DEPLOYMENT_ID`. Only those public endpoint settings are included; backend secrets must never be placed in frontend files.
+
 ---
 
 ## 12. User Roles

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('dashboard')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) {
+        root.innerHTML = '<div class="empty">Select a group first — go to <a href="../groups/index.html">Groups</a>.</div>';
+        return;
+      }
+      try {
+        const { data: d } = await api('dashboard', { group_id: g });
+        root.innerHTML = `
+          <div class="cards">
+            <div class="card"><div class="label">Members</div>
+              <div class="value">${d.members}</div></div>
+            <div class="card"><div class="label">Share Capital</div>
+              <div class="value">${fmtTZS(d.shareCapital)}</div></div>
+            <div class="card"><div class="label">Emergency Fund</div>
+              <div class="value ${d.emergency>=0?'pos':'neg'}">${fmtTZS(d.emergency)}</div></div>
+            <div class="card"><div class="label">Operations Fund</div>
+              <div class="value ${d.operations>=0?'pos':'neg'}">${fmtTZS(d.operations)}</div></div>
+            <div class="card"><div class="label">Loan Outstanding</div>
+              <div class="value">${fmtTZS(d.loanOutstanding)}</div></div>
+            <div class="card"><div class="label">Expected This Week</div>
+              <div class="value">${fmtTZS(d.expectedWeek)}</div></div>
+            <div class="card"><div class="label">Collected This Week</div>
+              <div class="value ${d.collectedWeek>=d.expectedWeek?'pos':''}">${fmtTZS(d.collectedWeek)}</div></div>
+          </div>
+        `;
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

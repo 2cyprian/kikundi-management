@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Audit Logs · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('audit')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const { logs } = await api('audit.list', { group_id: g });
+        root.innerHTML = `
+          <div class="toolbar"><strong>Audit trail</strong></div>
+          ${tableHtml([
+            { key:'timestamp', label:'Time',
+              render: r => new Date(r.timestamp).toLocaleString() },
+            { key:'user_id', label:'User' },
+            { key:'action', label:'Action' },
+            { key:'details', label:'Details' }
+          ], logs)}
+        `;
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

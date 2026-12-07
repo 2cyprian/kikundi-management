@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Repayments · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('repayments')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const [{ members }, { loans }, { repayments }] = await Promise.all([
+          api('members.list', { group_id: g }),
+          api('loans.list', { group_id: g }),
+          api('repayments.list', { group_id: g })
+        ]);
+        const active = loans.filter(l => l.status === 'active');
+        const loanOpts = active.map(l => {
+          const m = members.find(x => x.member_id === l.member_id);
+          return `<option value="${esc(l.loan_id)}">
+            ${esc(m?.full_name || l.member_id)} — TSh ${Number(l.principal).toLocaleString()}
+          </option>`;
+        }).join('') || '<option value="">No active loans</option>';
+
+        root.innerHTML = `
+          <form id="new-repay">
+            <fieldset><legend>Record repayment</legend>
+              <div class="field"><label>Loan</label>
+                <select name="loan_id">${loanOpts}</select></div>
+              <div class="row">
+                <div class="field"><label>Principal paid</label>
+                  <input name="principal_paid" type="number" min="0" value="0" required></div>
+                <div class="field"><label>Interest paid</label>
+                  <input name="interest_paid" type="number" min="0" value="0" required></div>
+              </div>
+              <div class="field"><label>Method</label>
+                <input name="method" value="cash"></div>
+              <button>Record repayment</button>
+            </fieldset>
+          </form>
+          ${tableHtml([
+            { key:'payment_date', label:'Date', render: r => fmtDate(r.payment_date) },
+            { key:'loan_id', label:'Loan' },
+            { key:'principal_paid', label:'Principal', num:true,
+              render: r => fmtTZS(r.principal_paid) },
+            { key:'interest_paid', label:'Interest', num:true,
+              render: r => fmtTZS(r.interest_paid) },
+            { key:'payment_method', label:'Method' }
+          ], repayments)}
+        `;
+        root.querySelector('#new-repay').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('repayments.create', {
+              loan_id: fd.get('loan_id'),
+              principal_paid: Number(fd.get('principal_paid')),
+              interest_paid: Number(fd.get('interest_paid')),
+              method: fd.get('method')
+            });
+            toast('Repayment recorded');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

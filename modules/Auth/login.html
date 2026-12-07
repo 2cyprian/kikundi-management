@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Sign in · Kikundi</title>
-  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="stylesheet" href="../../assets/css/app.css">
 </head>
 <body>
   <div class="login-wrap">
     <form class="login-card" id="login-form">
-      <div class="brand"><img src="assets/images/logo.svg" alt=""><strong>Kikundi</strong></div>
+      <div class="brand"><img src="../../assets/images/logo.svg" alt=""><strong>Kikundi</strong></div>
       <h1>Administrator sign in</h1>
       <div class="field"><label for="email">Email</label>
         <input id="email" name="email" type="email" required autocomplete="username"></div>
@@ -20,9 +20,9 @@
     </form>
   </div>
   <div id="toast"></div>
-  <script src="assets/js/api.js"></script>
-  <script src="assets/js/auth.js"></script>
-  <script src="assets/js/ui.js"></script>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
   <script>
     document.getElementById('login-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -34,7 +34,7 @@
         const password = document.getElementById('password').value;
         const res = await api('login', { email, password });
         saveSession(res.token, res.user);
-        location.href = 'index.html';
+        location.href = '../../index.html';
       } catch (err) {
         msg.textContent = err.message;
       } finally { btn.disabled = false; }

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Groups · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('groups')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const user = currentUser();
+      const canCreate = user.role === 'super_admin';
+      try {
+        const { groups } = await api('groups.list');
+        root.innerHTML = `
+          ${canCreate ? `
+          <form id="new-group">
+            <fieldset><legend>Create group</legend>
+              <div class="row">
+                <div class="field"><label>Name</label><input name="group_name" required></div>
+                <div class="field"><label>Notes</label><input name="notes"></div>
+              </div>
+              <button>Create</button>
+            </fieldset>
+          </form>` : ''}
+          <div class="toolbar"><strong>Groups</strong></div>
+          ${tableHtml([
+            { key:'group_name', label:'Name' },
+            { key:'group_id',   label:'ID' },
+            { key:'status',     label:'Status', render: r => pill(r.status) },
+            { key:'_a', label:'', render: r => `
+              ${currentGroup() === r.group_id
+                ? '<span class="pill active">selected</span>'
+                : `<button class="small ghost" data-sel="${esc(r.group_id)}">Select</button>`}
+              ${canCreate && r.group_id !== currentGroup()
+                ? ` <a class="small ghost" href="../settings/index.html?g=${esc(r.group_id)}">Configure</a>` : ''}
+            `}
+          ], groups)}
+        `;
+        root.querySelectorAll('[data-sel]').forEach(b => {
+          b.onclick = () => {
+            setCurrentGroup(b.dataset.sel);
+            toast('Group selected');
+            setTimeout(() => location.href = '../dashboard/index.html', 200);
+          };
+        });
+        root.querySelector('#new-group')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('groups.create', {
+              group_name: fd.get('group_name'), notes: fd.get('notes')
+            });
+            toast('Group created');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        });
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

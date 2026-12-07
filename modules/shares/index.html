@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shares · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('shares')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const [{ members }, { transactions }] = await Promise.all([
+          api('members.list', { group_id: g }),
+          api('shares.list', { group_id: g })
+        ]);
+        const memberOpts = members.map(m =>
+          `<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('');
+        const total = transactions.reduce((s,t) => s + Number(t.amount), 0);
+
+        root.innerHTML = `
+          <div class="cards">
+            <div class="card"><div class="label">Total share capital</div>
+              <div class="value">${fmtTZS(total)}</div></div>
+            <div class="card"><div class="label">Transactions</div>
+              <div class="value">${transactions.length}</div></div>
+          </div>
+          <form id="new-share">
+            <fieldset><legend>Purchase shares (TSh 5,000 / share)</legend>
+              <div class="row">
+                <div class="field"><label>Member</label>
+                  <select name="member_id">${memberOpts}</select></div>
+                <div class="field"><label>Shares</label>
+                  <input name="shares" type="number" min="1" value="1" required></div>
+              </div>
+              <div class="field"><label>Reference</label>
+                <input name="reference"></div>
+              <button>Record purchase</button>
+            </fieldset>
+          </form>
+          ${tableHtml([
+            { key:'date', label:'Date', render: r => fmtDate(r.date) },
+            { key:'member_id', label:'Member', render: r =>
+              esc(members.find(m=>m.member_id===r.member_id)?.full_name || r.member_id) },
+            { key:'shares', label:'Shares', num:true },
+            { key:'amount', label:'Amount', num:true,
+              render: r => fmtTZS(r.amount) },
+            { key:'reference', label:'Reference' }
+          ], transactions)}
+        `;
+        root.querySelector('#new-share').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('shares.purchase', {
+              group_id: g, member_id: fd.get('member_id'),
+              shares: Number(fd.get('shares')),
+              reference: fd.get('reference')
+            });
+            toast('Share purchase recorded');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

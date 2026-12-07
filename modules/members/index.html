@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Members · Kikundi</title>
+  <link rel="stylesheet" href="../../assets/css/app.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/auth.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script>
+    if (mountShell('members')) bootstrap();
+
+    async function bootstrap() {
+      const root = moduleRoot();
+      const g = currentGroup();
+      if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      try {
+        const { members } = await api('members.list', { group_id: g });
+        root.innerHTML = `
+          <form id="new-member">
+            <fieldset><legend>Register member</legend>
+              <div class="row">
+                <div class="field"><label>Full name</label>
+                  <input name="full_name" required></div>
+                <div class="field"><label>Phone</label>
+                  <input name="phone" required></div>
+              </div>
+              <div class="row">
+                <div class="field"><label>Registration date</label>
+                  <input name="registration_date" type="date"
+                    value="${new Date().toISOString().slice(0,10)}"></div>
+                <div class="field"><label>Notes</label>
+                  <input name="notes"></div>
+              </div>
+              <button>Save</button>
+            </fieldset>
+          </form>
+          <div class="toolbar"><strong>Members (${members.length})</strong></div>
+          ${tableHtml([
+            { key:'full_name', label:'Name' },
+            { key:'phone', label:'Phone' },
+            { key:'registration_date', label:'Registered',
+              render: r => fmtDate(r.registration_date) },
+            { key:'status', label:'Status', render: r => pill(r.status) },
+            { key:'_a', label:'', render: r =>
+              `<a class="small ghost" href="../membership/index.html?m=${esc(r.member_id)}">Memberships</a>` }
+          ], members)}
+        `;
+        root.querySelector('#new-member').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('members.create', {
+              group_id: g,
+              full_name: fd.get('full_name'),
+              phone: fd.get('phone'),
+              registration_date: fd.get('registration_date'),
+              notes: fd.get('notes')
+            });
+            toast('Member saved');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      } catch (e) {
+        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>
