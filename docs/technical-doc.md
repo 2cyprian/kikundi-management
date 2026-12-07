@@ -285,17 +285,19 @@ One Google Spreadsheet will contain the following tabs:
 | Members | Member information |
 | Fund_Membership | Independent fund memberships |
 | Fund_Rules | Financial rules and contribution plans |
-| Share_Transactions | Share purchases |
+| Share_Transactions | Share purchases and reversals |
 | Weekly_Contributions | Weekly family contributions |
 | Monthly_Contributions | Monthly emergency contributions |
 | Loans | Loan records |
-| Loan_Repayments | Repayment records |
-| Expenses | Financial expenses |
+| Loan_Repayments | Repayment records and reversals |
+| Expenses | Financial expenses and voids |
 | Audit_Logs | Activity history |
 
 All financial records must have unique IDs and group IDs.
 
 The database must retain transaction history rather than storing only the latest balance.
+
+Share transactions, loan repayments, and expenses include a status field. Existing spreadsheets must be migrated by running `initDatabase()` after deploying the updated Apps Script; blank status values on older rows are treated as active.
 
 ### Contribution record fields
 
@@ -360,22 +362,24 @@ Unpaid amounts must not be included in actual fund balances.
 | Page | Functionality |
 |---|---|
 | Login | Administrator authentication |
-| Dashboard | Financial overview |
-| Groups | Group registration and selection |
-| Members | Member registration |
+| Dashboard | Read-only financial overview |
+| Groups | Create and rename groups; archive groups without erasing their records |
+| Members | Create and edit member profiles; deactivate members and end active fund memberships |
 | Member Profile | Individual financial statement |
-| Fund Membership | Register members in specific funds |
-| Shares | Purchase and share history |
-| Weekly Contributions | Family collections |
-| Monthly Contributions | Other Emergency Fund collections |
-| Emergency Fund | Emergency financial overview |
-| Operations | Operations financial overview |
-| Loans | Applications and approvals |
-| Repayments | Loan repayments |
-| Expenses | Fund expenses |
-| Reports | Financial reports |
-| Settings | Financial rules and configuration |
-| Audit Logs | Transaction history |
+| Fund Membership | Create memberships, edit end dates, and end or reactivate memberships |
+| Shares | Purchase shares; reverse transactions while retaining their history |
+| Weekly Contributions | Generate schedules, record payments, edit or void unpaid schedules, and reverse recorded payments |
+| Monthly Contributions | Manage other Emergency Fund collections with the same schedule and payment controls |
+| Emergency Fund | Read-only balance and expense summary; manage expenses in the Expenses page |
+| Operations | Read-only balance and expense summary; manage expenses in the Expenses page |
+| Loans | Issue loans; edit terms before repayment; cancel loans with no active repayments |
+| Repayments | Record and reverse repayments; original repayment records remain in history |
+| Expenses | Create expenses, edit descriptive and approval details, and void expenses |
+| Reports | Generate and export read-only financial reports |
+| Settings | Create, edit, and archive contribution rules |
+| Audit Logs | Read-only, append-only transaction history |
+
+Dashboard totals, generated reports, and audit records are intentionally read-only. Financial transaction amounts and classifications are not silently overwritten: correct them with the relevant reversal or void operation, then enter a replacement transaction. Create forms open in accessible dialogs from Add buttons so long lists remain visible; API requests show a loading indicator only when they take noticeable time. The dashboard explains each total and links to the setup steps.
 
 ---
 
@@ -400,6 +404,8 @@ Use LockService for financial write operations.
 Use unique transaction IDs and idempotency checks to prevent duplicate payments.
 
 The frontend must never access private Google Sheets directly.
+
+Every create, update, archive, void, and reversal operation must be authorized and validated by the Apps Script backend, scoped to the user's group, performed under a lock where it can affect balances, and written to the audit log. Physical deletion is not available for financial or audit records.
 
 Because the frontend is served as static files, it cannot read `.env` or `process.env` at runtime. Run `npm run build:config` before serving or deploying to generate `assets/js/config.js` from `GOOGLE_SCRIPT_URL` and `DEPLOYMENT_ID`. Only those public endpoint settings are included; backend secrets must never be placed in frontend files.
 
@@ -459,6 +465,8 @@ The system must generate:
 
 All reports must support date filtering and group filtering.
 
+The Emergency Fund statement combines paid weekly family Emergency Fund contributions, paid monthly Emergency Fund contributions, and Emergency Fund expenses. It must exclude Operations Fund contributions. The annual financial statement summarizes Emergency Fund and Operations Fund income and expenses, share capital, loan disbursements, and repayments; it defaults to the current calendar year when no date range is supplied.
+
 Exports:
 - CSV.
 - PDF.
@@ -490,7 +498,9 @@ Design requirements:
 
 - Minimalist financial dashboard.
 - Responsive desktop and mobile interface.
-- Clean tables and forms.
+- Clean tables; create forms open in scrollable modal dialogs from Add buttons.
+- Show an accessible loading indicator for delayed backend requests.
+- Explain dashboard totals and provide direct links to common setup tasks.
 - Clear transaction confirmations.
 - Accessible buttons and inputs.
 - Consistent colors and typography.
@@ -508,6 +518,10 @@ Security requirements:
 - Duplicate payment protection.
 - Transaction audit logs.
 - Reversal instead of deletion.
+- Role- and group-scoped CRUD operations.
+- Append-only audit records for edits, archives, voids, and reversals.
+- Preserve paid financial history; only unpaid contribution schedules may be edited or voided.
+- Preserve share and repayment history through reversal status rather than deletion.
 - Scheduled backups.
 - No exposed credentials.
 - Controlled access to Google Sheets.
@@ -621,6 +635,9 @@ The first release must support:
 14. Group financial reports.
 15. Administrator access control.
 16. Auditable financial transactions.
+17. Management pages support authorized create, read, update, and safe archive/reversal operations.
+18. Emergency Fund statements include both weekly and monthly Emergency Fund contributions, but exclude Operations Fund contributions.
+19. Annual financial statements can be generated for a selected date range and default to the current calendar year.
 
 ## 19. Future Scalability
 

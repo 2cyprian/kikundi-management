@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const user = currentUser();
       const canCreate = user.role === 'super_admin';
+      const canManage = user.role === 'super_admin';
       try {
         const { groups } = await api('groups.list');
         root.innerHTML = `
@@ -38,14 +39,44 @@
             { key:'group_id',   label:'ID' },
             { key:'status',     label:'Status', render: r => pill(r.status) },
             { key:'_a', label:'', render: r => `
-              ${currentGroup() === r.group_id
+              ${r.status === 'active' && currentGroup() === r.group_id
                 ? '<span class="pill active">selected</span>'
-                : `<button class="small ghost" data-sel="${esc(r.group_id)}">Select</button>`}
-              ${canCreate && r.group_id !== currentGroup()
+                : r.status === 'active'
+                  ? `<button class="small ghost" data-sel="${esc(r.group_id)}">Select</button>` : ''}
+              ${canManage
+                ? ` <button class="small ghost" data-edit-group="${esc(r.group_id)}">Edit</button>` : ''}
+              ${canManage && r.status === 'active' && r.group_id !== currentGroup()
+                ? ` <button class="small danger" data-archive-group="${esc(r.group_id)}">Archive</button>` : ''}
+              ${canCreate && r.status === 'active' && r.group_id !== currentGroup()
                 ? ` <a class="small ghost" href="../settings/index.html?g=${esc(r.group_id)}">Configure</a>` : ''}
             `}
           ], groups)}
         `;
+        const groupForm = createFormModal('#new-group', 'Create group', 'Add group', canCreate);
+        root.querySelectorAll('[data-edit-group]').forEach(button => {
+          button.onclick = async () => {
+            const group = groups.find(item => item.group_id === button.dataset.editGroup);
+            const values = await editRecord('Edit group', [
+              { key: 'group_name', label: 'Group name', value: group.group_name, required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('groups.update', { group_id: group.group_id, group_name: values.group_name });
+              toast('Group updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-archive-group]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Archive this group? Its records will remain available for history.')) return;
+            try {
+              await api('groups.archive', { group_id: button.dataset.archiveGroup });
+              toast('Group archived');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
         root.querySelectorAll('[data-sel]').forEach(b => {
           b.onclick = () => {
             setCurrentGroup(b.dataset.sel);
@@ -53,13 +84,14 @@
             setTimeout(() => location.href = '../dashboard/index.html', 200);
           };
         });
-        root.querySelector('#new-group')?.addEventListener('submit', async (e) => {
+        groupForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
             await api('groups.create', {
               group_name: fd.get('group_name'), notes: fd.get('notes')
             });
+            groupForm.close();
             toast('Group created');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }

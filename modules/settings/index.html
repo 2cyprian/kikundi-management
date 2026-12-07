@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canManage = ['super_admin','group_admin'].includes(currentUser().role);
       try {
         const { rules } = await api('rules.list', { group_id: g });
         root.innerHTML = `
@@ -60,10 +61,17 @@
               render: r => fmtTZS(r.amount) },
             { key:'effective_from', label:'From',
               render: r => fmtDate(r.effective_from) },
-            { key:'status', label:'Status', render: r => pill(r.status) }
+            { key:'status', label:'Status', render: r => pill(r.status) },
+            { key:'_a', label:'Actions', render: r => `
+              ${canManage ? `<button class="small ghost" data-edit-rule="${esc(r.rule_id)}">Edit</button>` : ''}
+              ${r.status === 'active' && ['super_admin','group_admin'].includes(currentUser().role)
+                ? ` <button class="small danger" data-archive-rule="${esc(r.rule_id)}">Archive</button>` : ''}
+            `}
           ], rules)}
         `;
-        root.querySelector('#new-rule').onsubmit = async (e) => {
+        const ruleForm = createFormModal(
+          '#new-rule', 'Add contribution rule', 'Add rule', canManage);
+        ruleForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
@@ -74,10 +82,51 @@
               amount: Number(fd.get('amount')),
               effective_from: fd.get('effective_from')
             });
+            ruleForm.close();
             toast('Rule saved');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
+        root.querySelectorAll('[data-edit-rule]').forEach(button => {
+          button.onclick = async () => {
+            const rule = rules.find(item => item.rule_id === button.dataset.editRule);
+            const values = await editRecord('Edit contribution rule', [
+              { key: 'fund_type', label: 'Fund', value: rule.fund_type, options: [
+                { value: 'emergency', label: 'Emergency' },
+                { value: 'operations', label: 'Operations' }
+              ] },
+              { key: 'contributor_category', label: 'Category', value: rule.contributor_category, options: [
+                { value: 'family', label: 'Family' },
+                { value: 'other', label: 'Other' }
+              ] },
+              { key: 'frequency', label: 'Frequency', value: rule.frequency, options: [
+                { value: 'weekly', label: 'Weekly' },
+                { value: 'monthly', label: 'Monthly' }
+              ] },
+              { key: 'amount', label: 'Amount (TSh)', type: 'number', min: 1, value: rule.amount, required: true },
+              { key: 'effective_from', label: 'Effective from', type: 'date', value: fmtDate(rule.effective_from), required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('rules.update', {
+                group_id: g, rule_id: rule.rule_id, ...values,
+                amount: Number(values.amount)
+              });
+              toast('Rule updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-archive-rule]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Archive this rule? Existing memberships retain their current terms.')) return;
+            try {
+              await api('rules.archive', { group_id: g, rule_id: button.dataset.archiveRule });
+              toast('Rule archived');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

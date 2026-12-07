@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canManage = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
         const [{ members }, { memberships }, { rules }] = await Promise.all([
           api('members.list', { group_id: g }),
@@ -60,10 +61,43 @@
             { key:'contribution_frequency', label:'Frequency' },
             { key:'contribution_amount', label:'Amount', num:true,
               render: r => fmtTZS(r.contribution_amount) },
-            { key:'status', label:'Status', render: r => pill(r.status) }
+            { key:'status', label:'Status', render: r => pill(r.status) },
+            { key:'_a', label:'Actions', render: r => `
+              ${canManage ? `<button class="small ghost" data-edit-membership="${esc(r.membership_id)}">Edit dates</button>` : ''}
+              ${canManage && r.status === 'active'
+                ? ` <button class="small danger" data-end-membership="${esc(r.membership_id)}">End</button>` : ''}
+            `}
           ], memberships)}
         `;
-        root.querySelector('#new-fm').onsubmit = async (e) => {
+        const membershipForm = createFormModal(
+          '#new-fm', 'Register fund membership', 'Add membership', canManage);
+        root.querySelectorAll('[data-edit-membership]').forEach(button => {
+          button.onclick = async () => {
+            const membership = memberships.find(item => item.membership_id === button.dataset.editMembership);
+            const values = await editRecord('Edit membership dates', [
+              { key: 'end_date', label: 'End date (leave blank to reactivate)', type: 'date', value: membership.end_date || '' }
+            ]);
+            if (!values) return;
+            try {
+              await api('membership.update', {
+                group_id: g, membership_id: membership.membership_id, end_date: values.end_date
+              });
+              toast('Membership updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-end-membership]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('End this fund membership?')) return;
+            try {
+              await api('membership.end', { group_id: g, membership_id: button.dataset.endMembership });
+              toast('Membership ended');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        membershipForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           const rule = rules.find(r => r.rule_id === fd.get('rule_id'));
@@ -76,10 +110,11 @@
               start_date: fd.get('start_date'),
               end_date: fd.get('end_date') || ''
             });
+            membershipForm.close();
             toast('Membership added');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

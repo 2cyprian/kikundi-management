@@ -38,11 +38,17 @@ function mountShell(activeId, pageTitle) {
   document.body.insertAdjacentHTML('afterbegin', `
     <div class="shell">
       <aside class="sidebar">
-        <div class="brand">
-          <img src="../../assets/images/logo.svg" alt="">
-          <h1>Kikundi</h1>
+        <div class="sidebar-header">
+          <div class="brand">
+            <img src="../../assets/images/logo.svg" alt="">
+            <h1>Kikundi</h1>
+          </div>
+          <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Open navigation"
+            aria-controls="app-navigation" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
         </div>
-        <nav class="nav">${navHtml}</nav>
+        <nav class="nav" id="app-navigation" aria-label="Main navigation">${navHtml}</nav>
       </aside>
       <div class="main">
         <div class="topbar">
@@ -60,6 +66,27 @@ function mountShell(activeId, pageTitle) {
   `);
 
   document.getElementById('logout-link').onclick = e => { e.preventDefault(); logout(); };
+
+  const sidebar = document.querySelector('.sidebar');
+  const nav = document.getElementById('app-navigation');
+  const navToggle = document.getElementById('nav-toggle');
+  const setNavigationOpen = open => {
+    sidebar.classList.toggle('is-open', open);
+    navToggle.setAttribute('aria-expanded', String(open));
+    navToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+  };
+  navToggle.addEventListener('click', () => {
+    setNavigationOpen(navToggle.getAttribute('aria-expanded') !== 'true');
+  });
+  nav.addEventListener('click', event => {
+    if (event.target.closest('a')) setNavigationOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && navToggle.getAttribute('aria-expanded') === 'true') {
+      setNavigationOpen(false);
+      navToggle.focus();
+    }
+  });
 
   // The old body content (module-specific markup) becomes the #module-root
   const root = document.getElementById('module-root');

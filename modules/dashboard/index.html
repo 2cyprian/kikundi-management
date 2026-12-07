@@ -25,22 +25,40 @@
       try {
         const { data: d } = await api('dashboard', { group_id: g });
         root.innerHTML = `
+          <section class="dashboard-guide" aria-labelledby="dashboard-guide-title">
+            <h3 id="dashboard-guide-title">Getting started</h3>
+            <p>Add members, set up their fund memberships and contribution rules, then generate a schedule and record payments as they arrive.</p>
+            <nav aria-label="Dashboard setup links">
+              <a href="../members/index.html">Members</a>
+              <a href="../membership/index.html">Fund memberships</a>
+              <a href="../settings/index.html">Contribution rules</a>
+              <a href="../contributions/index.html">Schedules and payments</a>
+            </nav>
+          </section>
           <div class="cards">
             <div class="card"><div class="label">Members</div>
-              <div class="value">${d.members}</div></div>
+              <div class="value">${d.members}</div>
+              <p>All registered members, including inactive records.</p></div>
             <div class="card"><div class="label">Share Capital</div>
-              <div class="value">${fmtTZS(d.shareCapital)}</div></div>
+              <div class="value">${fmtTZS(d.shareCapital)}</div>
+              <p>Active share purchases; reversed transactions are excluded.</p></div>
             <div class="card"><div class="label">Emergency Fund</div>
-              <div class="value ${d.emergency>=0?'pos':'neg'}">${fmtTZS(d.emergency)}</div></div>
+              <div class="value ${d.emergency>=0?'pos':'neg'}">${fmtTZS(d.emergency)}</div>
+              <p>Emergency contributions received minus emergency expenses.</p></div>
             <div class="card"><div class="label">Operations Fund</div>
-              <div class="value ${d.operations>=0?'pos':'neg'}">${fmtTZS(d.operations)}</div></div>
+              <div class="value ${d.operations>=0?'pos':'neg'}">${fmtTZS(d.operations)}</div>
+              <p>Family operations contributions received minus expenses.</p></div>
             <div class="card"><div class="label">Loan Outstanding</div>
-              <div class="value">${fmtTZS(d.loanOutstanding)}</div></div>
+              <div class="value">${fmtTZS(d.loanOutstanding)}</div>
+              <p>Unpaid loan principal; interest is excluded.</p></div>
             <div class="card"><div class="label">Expected This Week</div>
-              <div class="value">${fmtTZS(d.expectedWeek)}</div></div>
+              <div class="value">${fmtTZS(d.expectedWeek)}</div>
+              <p>Scheduled contributions due this week.</p></div>
             <div class="card"><div class="label">Collected This Week</div>
-              <div class="value ${d.collectedWeek>=d.expectedWeek?'pos':''}">${fmtTZS(d.collectedWeek)}</div></div>
+              <div class="value ${d.collectedWeek>=d.expectedWeek?'pos':''}">${fmtTZS(d.collectedWeek)}</div>
+              <p>Payments recorded against this week's schedules.</p></div>
           </div>
+          <p class="dashboard-note">Balances use recorded transactions only. A zero value means no net activity has been recorded yet, not necessarily that no cash exists.</p>
         `;
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;

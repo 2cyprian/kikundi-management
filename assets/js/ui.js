@@ -38,3 +38,136 @@ function tableHtml(columns, rows, opts = {}) {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 function confirmDialog(msg) { return window.confirm(msg); }
+
+function createFormModal(selector, title, buttonText, enabled = true) {
+  const form = document.querySelector(selector);
+  if (!form) return { form: null, close() {} };
+  if (!enabled) {
+    form.remove();
+    return { form: null, close() {} };
+  }
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'form-modal-trigger';
+  trigger.textContent = '+ ' + buttonText;
+  trigger.setAttribute('aria-haspopup', 'dialog');
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'record-editor form-entry-dialog';
+  const heading = document.createElement('h2');
+  heading.className = 'form-entry-title';
+  heading.textContent = title;
+  dialog.setAttribute('aria-labelledby', 'form-entry-title');
+  heading.id = 'form-entry-title';
+
+  const submit = form.querySelector('button[type="submit"], button:not([type])');
+  if (submit) {
+    submit.type = 'submit';
+    const actions = document.createElement('div');
+    actions.className = 'record-editor-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ghost';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => dialog.close('cancel'));
+    submit.parentElement.removeChild(submit);
+    actions.append(cancel, submit);
+    form.appendChild(actions);
+  }
+
+  form.classList.add('form-entry-content');
+  form.querySelector('legend')?.remove();
+  form.replaceWith(trigger);
+  dialog.append(heading, form);
+  document.body.appendChild(dialog);
+
+  trigger.addEventListener('click', () => {
+    dialog.showModal();
+    const firstInput = dialog.querySelector('input, select, textarea');
+    if (firstInput) firstInput.focus();
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue === 'saved') dialog.remove();
+    else if (trigger.isConnected) trigger.focus();
+  });
+
+  return {
+    form,
+    close() {
+      if (dialog.open) dialog.close('saved');
+    }
+  };
+}
+
+function editRecord(title, fields) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'record-editor';
+    const form = document.createElement('form');
+    form.className = 'record-editor-form';
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    form.appendChild(heading);
+
+    fields.forEach(field => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'field';
+      const label = document.createElement('label');
+      label.textContent = field.label;
+      label.htmlFor = 'edit-' + field.key;
+      wrapper.appendChild(label);
+
+      let input;
+      if (field.options) {
+        input = document.createElement('select');
+        field.options.forEach(option => {
+          const item = document.createElement('option');
+          item.value = option.value;
+          item.textContent = option.label;
+          input.appendChild(item);
+        });
+      } else {
+        input = document.createElement('input');
+        input.type = field.type || 'text';
+      }
+      input.id = 'edit-' + field.key;
+      input.name = field.key;
+      input.value = field.value == null ? '' : String(field.value);
+      input.required = Boolean(field.required);
+      if (field.min !== undefined) input.min = String(field.min);
+      if (field.step !== undefined) input.step = String(field.step);
+      wrapper.appendChild(input);
+      form.appendChild(wrapper);
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'record-editor-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ghost';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => dialog.close('cancel'));
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.textContent = 'Save changes';
+    actions.append(cancel, save);
+    form.appendChild(actions);
+
+    let result = null;
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      result = Object.fromEntries(new FormData(form).entries());
+      dialog.close('save');
+    });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue === 'save' ? result : null);
+    }, { once: true });
+    dialog.appendChild(form);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    const firstInput = dialog.querySelector('input, select');
+    if (firstInput) firstInput.focus();
+  });
+}

@@ -20,6 +20,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canRecord = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
         const [{ members }, { contributions }] = await Promise.all([
           api('members.list', { group_id: g }),
@@ -32,9 +33,7 @@
             <button data-kind="weekly"  class="${KIND==='weekly'?'':'ghost'}">Weekly</button>
             <button data-kind="monthly" class="${KIND==='monthly'?'':'ghost'}">Monthly</button>
             <span class="spacer"></span>
-            <button id="gen" class="secondary">
-              Generate ${periodLabel} schedule
-            </button>
+            ${canRecord ? `<button id="gen" class="secondary">Generate ${periodLabel} schedule</button>` : ''}
             <button id="csv" class="ghost">Export CSV</button>
           </div>
           ${tableHtml([
@@ -46,39 +45,92 @@
             { key:'paid_amount', label:'Paid', num:true,
               render: r => fmtTZS(r.paid_amount) },
             { key:'status', label:'Status', render: r => pill(r.status) },
-            { key:'_a', label:'', render: r =>
-              `<button class="small" data-pay="${esc(r.contribution_id)}"
-                       data-max="${r.expected_amount}">Record payment</button>` }
+            { key:'_a', label:'Actions', render: r => `
+              ${canRecord && r.status !== 'void' && r.status !== 'reversed' &&
+                  Number(r.paid_amount) < Number(r.expected_amount)
+                ? `<button class="small" data-pay="${esc(r.contribution_id)}"
+                    data-max="${r.expected_amount}">Record payment</button>` : ''}
+              ${canRecord && r.status !== 'void' && r.status !== 'reversed' &&
+                  Number(r.paid_amount) === 0
+                ? ` <button class="small ghost" data-edit-contribution="${esc(r.contribution_id)}">Edit</button>` : ''}
+              ${r.status !== 'void' && r.status !== 'reversed' && Number(r.paid_amount) === 0 &&
+                  ['super_admin','group_admin'].includes(currentUser().role)
+                ? ` <button class="small danger" data-void-contribution="${esc(r.contribution_id)}">Void</button>` : ''}
+              ${canRecord && ['super_admin','group_admin'].includes(currentUser().role) &&
+                  r.status !== 'void' && r.status !== 'reversed' && Number(r.paid_amount) > 0
+                ? ` <button class="small danger" data-reverse-contribution="${esc(r.contribution_id)}">Reverse</button>` : ''}
+            `}
           ], contributions)}
         `;
 
         root.querySelectorAll('[data-kind]').forEach(b => {
           b.onclick = () => { KIND = b.dataset.kind; bootstrap(); };
         });
-        root.querySelector('#gen').onclick = async () => {
+        root.querySelector('#gen')?.addEventListener('click', async () => {
           try {
             const res = await api('contributions.generate',
               { group_id: g, kind: KIND });
             toast(`Created ${res.created} row(s)`);
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
         root.querySelector('#csv').onclick = () =>
           downloadCSV(KIND + '-contributions.csv',
             ['contribution_period','member_id','expected_amount','paid_amount','status'],
             contributions);
         root.querySelectorAll('[data-pay]').forEach(b => {
           b.onclick = async () => {
-            const amt = prompt('Amount received (TSh):', b.dataset.max);
-            if (!amt) return;
-            const method = prompt('Payment method:', 'cash') || 'cash';
+            const values = await editRecord('Record contribution payment', [
+              { key: 'paid_amount', label: 'Amount received (TSh)', type: 'number',
+                min: 0.01, step: 0.01, value: b.dataset.max, required: true },
+              { key: 'method', label: 'Payment method', value: 'cash', required: true },
+              { key: 'reference', label: 'Reference', value: '' }
+            ]);
+            if (!values) return;
             try {
               await api('contributions.pay', {
                 contribution_id: b.dataset.pay,
-                paid_amount: Number(amt),
-                method, reference: ''
+                paid_amount: Number(values.paid_amount),
+                method: values.method, reference: values.reference
               });
               toast('Payment recorded');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-edit-contribution]').forEach(button => {
+          button.onclick = async () => {
+            const contribution = contributions.find(item => item.contribution_id === button.dataset.editContribution);
+            const values = await editRecord('Edit expected contribution', [
+              { key: 'expected_amount', label: 'Expected amount (TSh)', type: 'number', min: 1, value: contribution.expected_amount, required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('contributions.update', {
+                contribution_id: contribution.contribution_id,
+                expected_amount: Number(values.expected_amount)
+              });
+              toast('Contribution updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-void-contribution]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Void this unpaid contribution schedule? It will remain in the audit history.')) return;
+            try {
+              await api('contributions.void', { contribution_id: button.dataset.voidContribution });
+              toast('Contribution voided');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-reverse-contribution]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Reverse this contribution payment? The original record will remain in history.')) return;
+            try {
+              await api('contributions.reverse', { contribution_id: button.dataset.reverseContribution });
+              toast('Contribution payment reversed');
               bootstrap();
             } catch (err) { toast(err.message, 'error'); }
           };

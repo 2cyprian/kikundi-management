@@ -19,6 +19,8 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canPurchase = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
+      const canReverse = ['super_admin','group_admin'].includes(currentUser().role);
       try {
         const [{ members }, { transactions }] = await Promise.all([
           api('members.list', { group_id: g }),
@@ -26,7 +28,9 @@
         ]);
         const memberOpts = members.map(m =>
           `<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('');
-        const total = transactions.reduce((s,t) => s + Number(t.amount), 0);
+        const total = transactions
+          .filter(t => t.status !== 'reversed')
+          .reduce((s,t) => s + Number(t.amount), 0);
 
         root.innerHTML = `
           <div class="cards">
@@ -55,10 +59,16 @@
             { key:'shares', label:'Shares', num:true },
             { key:'amount', label:'Amount', num:true,
               render: r => fmtTZS(r.amount) },
-            { key:'reference', label:'Reference' }
+            { key:'reference', label:'Reference' },
+            { key:'status', label:'Status', render: r => pill(r.status || 'active') },
+            { key:'_a', label:'Actions', render: r =>
+              !canReverse || r.status === 'reversed' ? '' :
+                `<button class="small danger" data-reverse-share="${esc(r.txn_id)}">Reverse</button>` }
           ], transactions)}
         `;
-        root.querySelector('#new-share').onsubmit = async (e) => {
+        const shareForm = createFormModal(
+          '#new-share', 'Purchase shares', 'Purchase shares', canPurchase);
+        shareForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
@@ -67,10 +77,21 @@
               shares: Number(fd.get('shares')),
               reference: fd.get('reference')
             });
+            shareForm.close();
             toast('Share purchase recorded');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
+        root.querySelectorAll('[data-reverse-share]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Reverse this share transaction? It will remain in history.')) return;
+            try {
+              await api('shares.reverse', { group_id: g, txn_id: button.dataset.reverseShare });
+              toast('Share transaction reversed');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canEdit = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
         const [{ members }, { loans }] = await Promise.all([
           api('members.list', { group_id: g }),
@@ -55,10 +56,18 @@
             { key:'total_due', label:'Total Due', num:true,
               render: r => fmtTZS(r.total_due) },
             { key:'due_date', label:'Due', render: r => fmtDate(r.due_date) },
-            { key:'status', label:'Status', render: r => pill(r.status) }
+            { key:'status', label:'Status', render: r => pill(r.status) },
+            { key:'_a', label:'Actions', render: r => `
+              ${canEdit && r.status === 'active'
+                ? ` <button class="small ghost" data-edit-loan="${esc(r.loan_id)}">Edit</button>` : ''}
+              ${r.status === 'active' && ['super_admin','group_admin'].includes(currentUser().role)
+                ? ` <button class="small danger" data-cancel-loan="${esc(r.loan_id)}">Cancel</button>` : ''}
+            `}
           ], loans)}
         `;
-        root.querySelector('#new-loan').onsubmit = async (e) => {
+        const loanForm = createFormModal(
+          '#new-loan', 'Issue loan', 'Issue loan', canEdit);
+        loanForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
@@ -69,10 +78,42 @@
               months: Number(fd.get('months')),
               reference: fd.get('reference')
             });
+            loanForm.close();
             toast('Loan disbursed');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
+        root.querySelectorAll('[data-edit-loan]').forEach(button => {
+          button.onclick = async () => {
+            const loan = loans.find(item => item.loan_id === button.dataset.editLoan);
+            const values = await editRecord('Edit loan terms', [
+              { key: 'principal', label: 'Principal (TSh)', type: 'number', min: 1, value: loan.principal, required: true },
+              { key: 'interest_rate', label: 'Interest rate (%)', type: 'number', min: 0, value: loan.interest_rate, required: true },
+              { key: 'due_date', label: 'Due date', type: 'date', value: fmtDate(loan.due_date), required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('loans.update', {
+                group_id: g, loan_id: loan.loan_id,
+                principal: Number(values.principal),
+                interest_rate: Number(values.interest_rate),
+                due_date: values.due_date
+              });
+              toast('Loan updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-cancel-loan]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Cancel this loan? Loans with recorded repayments cannot be cancelled.')) return;
+            try {
+              await api('loans.cancel', { group_id: g, loan_id: button.dataset.cancelLoan });
+              toast('Loan cancelled');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

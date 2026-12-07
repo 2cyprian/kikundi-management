@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canEdit = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
         const { members } = await api('members.list', { group_id: g });
         root.innerHTML = `
@@ -47,11 +48,43 @@
             { key:'registration_date', label:'Registered',
               render: r => fmtDate(r.registration_date) },
             { key:'status', label:'Status', render: r => pill(r.status) },
-            { key:'_a', label:'', render: r =>
-              `<a class="small ghost" href="../membership/index.html?m=${esc(r.member_id)}">Memberships</a>` }
+            { key:'_a', label:'Actions', render: r => `
+              <a class="small ghost" href="../membership/index.html?m=${esc(r.member_id)}">Memberships</a>
+              ${canEdit ? `<button class="small ghost" data-edit-member="${esc(r.member_id)}">Edit</button>` : ''}
+              ${r.status === 'active' && ['super_admin','group_admin'].includes(currentUser().role)
+                ? ` <button class="small danger" data-deactivate-member="${esc(r.member_id)}">Deactivate</button>` : ''}
+            `}
           ], members)}
         `;
-        root.querySelector('#new-member').onsubmit = async (e) => {
+        const memberForm = createFormModal('#new-member', 'Register member', 'Add member', canEdit);
+        root.querySelectorAll('[data-edit-member]').forEach(button => {
+          button.onclick = async () => {
+            const member = members.find(item => item.member_id === button.dataset.editMember);
+            const values = await editRecord('Edit member', [
+              { key: 'full_name', label: 'Full name', value: member.full_name, required: true },
+              { key: 'phone', label: 'Phone', value: member.phone, required: true },
+              { key: 'registration_date', label: 'Registration date', type: 'date', value: fmtDate(member.registration_date) },
+              { key: 'notes', label: 'Notes', value: member.notes || '' }
+            ]);
+            if (!values) return;
+            try {
+              await api('members.update', { ...values, group_id: g, member_id: member.member_id });
+              toast('Member updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-deactivate-member]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Deactivate this member and end their active fund memberships?')) return;
+            try {
+              await api('members.deactivate', { group_id: g, member_id: button.dataset.deactivateMember });
+              toast('Member deactivated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        memberForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
@@ -62,10 +95,11 @@
               registration_date: fd.get('registration_date'),
               notes: fd.get('notes')
             });
+            memberForm.close();
             toast('Member saved');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

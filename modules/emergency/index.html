@@ -31,7 +31,11 @@
             <div class="card"><div class="label">Balance</div>
               <div class="value ${d.balance>=0?'pos':'neg'}">${fmtTZS(d.balance)}</div></div>
           </div>
-          <div class="toolbar"><strong>Emergency expenses</strong></div>
+          <div class="toolbar">
+            <strong>Emergency expenses</strong>
+            <span class="spacer"></span>
+            <a class="btn" href="../expenses/index.html">Manage expenses</a>
+          </div>
           ${tableHtml([
             { key:'date', label:'Date', render: r => fmtDate(r.date) },
             { key:'description', label:'Description' },

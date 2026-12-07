@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canRecord = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
         const [{ members }, { loans }, { repayments }] = await Promise.all([
           api('members.list', { group_id: g }),
@@ -56,10 +57,17 @@
               render: r => fmtTZS(r.principal_paid) },
             { key:'interest_paid', label:'Interest', num:true,
               render: r => fmtTZS(r.interest_paid) },
-            { key:'payment_method', label:'Method' }
+            { key:'payment_method', label:'Method' },
+            { key:'status', label:'Status', render: r => pill(r.status || 'active') },
+            { key:'_a', label:'Actions', render: r =>
+              r.status === 'reversed' || !['super_admin','group_admin'].includes(currentUser().role)
+                ? '' : `<button class="small danger" data-reverse-repayment="${esc(r.repayment_id)}">Reverse</button>` }
           ], repayments)}
         `;
-        root.querySelector('#new-repay').onsubmit = async (e) => {
+        const repaymentForm = createFormModal(
+          '#new-repay', 'Record repayment', 'Record repayment',
+          canRecord && active.length > 0);
+        repaymentForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
@@ -69,10 +77,23 @@
               interest_paid: Number(fd.get('interest_paid')),
               method: fd.get('method')
             });
+            repaymentForm.close();
             toast('Repayment recorded');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
+        root.querySelectorAll('[data-reverse-repayment]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Reverse this repayment? The original record will remain in history.')) return;
+            try {
+              await api('repayments.reverse', {
+                group_id: g, repayment_id: button.dataset.reverseRepayment
+              });
+              toast('Repayment reversed');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

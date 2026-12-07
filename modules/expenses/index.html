@@ -19,6 +19,7 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const canEdit = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
         const { expenses } = await api('expenses.list', { group_id: g });
         root.innerHTML = `
@@ -54,10 +55,20 @@
             { key:'fund_category', label:'Fund' },
             { key:'description', label:'Description' },
             { key:'amount', label:'Amount', num:true,
-              render: r => fmtTZS(r.amount) }
+              render: r => fmtTZS(r.amount) },
+            { key:'status', label:'Status', render: r => pill(r.status || 'active') },
+            { key:'_a', label:'Actions', render: r => `
+              ${r.status === 'void' ? '' : `
+                ${canEdit ? `<button class="small ghost" data-edit-expense="${esc(r.expense_id)}">Edit details</button>` : ''}
+                ${['super_admin','group_admin'].includes(currentUser().role)
+                  ? ` <button class="small danger" data-void-expense="${esc(r.expense_id)}">Void</button>` : ''}
+              `}
+            `}
           ], expenses)}
         `;
-        root.querySelector('#new-expense').onsubmit = async (e) => {
+        const expenseForm = createFormModal(
+          '#new-expense', 'Record expense', 'Add expense', canEdit);
+        expenseForm.form?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           try {
@@ -68,10 +79,39 @@
               approval: fd.get('approval'),
               reference: fd.get('reference')
             });
+            expenseForm.close();
             toast('Expense recorded');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
-        };
+        });
+        root.querySelectorAll('[data-edit-expense]').forEach(button => {
+          button.onclick = async () => {
+            const expense = expenses.find(item => item.expense_id === button.dataset.editExpense);
+            const values = await editRecord('Edit expense details', [
+              { key: 'description', label: 'Description', value: expense.description, required: true },
+              { key: 'approval', label: 'Approval reference', value: expense.approval || '' },
+              { key: 'reference', label: 'Supporting reference', value: expense.reference || '' }
+            ]);
+            if (!values) return;
+            try {
+              await api('expenses.update', {
+                group_id: g, expense_id: expense.expense_id, ...values
+              });
+              toast('Expense details updated');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-void-expense]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Void this expense? Its record will remain in the audit history.')) return;
+            try {
+              await api('expenses.void', { group_id: g, expense_id: button.dataset.voidExpense });
+              toast('Expense voided');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

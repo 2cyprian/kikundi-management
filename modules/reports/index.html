@@ -28,14 +28,19 @@
                   <option value="share_capital">Share capital</option>
                   <option value="weekly_collection">Weekly collection</option>
                   <option value="monthly_collection">Monthly collection</option>
+                  <option value="emergency_fund">Emergency Fund statement</option>
+                  <option value="operations_fund">Operations Fund statement</option>
                   <option value="loan_outstanding">Loan outstanding</option>
+                  <option value="loan_repayment">Loan repayment</option>
                   <option value="expenses">Expenses</option>
+                  <option value="annual_financial">Annual financial statement</option>
                 </select></div>
               <div class="field"><label>From</label>
                 <input name="from" type="date"></div>
               <div class="field"><label>To</label>
                 <input name="to" type="date"></div>
             </div>
+            <p class="muted">The annual statement defaults to the current calendar year when no dates are entered.</p>
             <button>Run</button>
             <button type="button" id="csv" class="ghost" disabled>Export CSV</button>
             <button type="button" id="print" class="ghost" disabled>Print / PDF</button>
