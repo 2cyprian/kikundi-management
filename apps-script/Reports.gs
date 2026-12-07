@@ -196,9 +196,14 @@ function annualFinancialReport(groupId, from, to) {
 }
 
 function outstandingLoanReport(groupId) {
-  return rows('Loans').filter(loan =>
-    loan.group_id === groupId && loan.status === 'active')
-    .map(loan => ({ ...loan, ...loanOutstanding(loan) }));
+  return rows('Loans').filter(loan => loan.group_id === groupId &&
+      ['active', 'closed'].includes(loan.status))
+    .map(loan => {
+      const outstanding = loanOutstanding(loan);
+      return { ...loan, ...outstanding };
+    })
+    .filter(loan => loan.outstanding_principal > 0 || loan.outstanding_interest > 0)
+    .map(loan => ({ ...loan, status: 'active' }));
 }
 
 function emergencyAssistanceReport(groupId, from, to) {

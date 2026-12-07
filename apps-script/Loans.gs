@@ -44,7 +44,16 @@ function loanOutstanding(loan) {
 function Loans_list(session, { group_id }) {
   assertGroup(session, group_id);
   const loans = rows('Loans').filter(loan => loan.group_id === group_id)
-    .map(loan => ({ ...loan, ...loanOutstanding(loan) }));
+    .map(loan => {
+      const outstanding = loanOutstanding(loan);
+      return {
+        ...loan,
+        ...outstanding,
+        status: loan.status === 'closed' &&
+          (outstanding.principal > 0 || outstanding.interest > 0)
+          ? 'active' : loan.status
+      };
+    });
   return { ok: true, loans };
 }
 

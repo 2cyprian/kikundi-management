@@ -12,6 +12,8 @@ function Repayments_create(session, data) {
   assertGroup(session, loan.group_id);
   const principalPaid = Number(data.principal_paid || 0);
   const interestPaid = Number(data.interest_paid || 0);
+  const paymentDate = data.payment_date || new Date().toISOString().slice(0, 10);
+  if (isNaN(new Date(paymentDate).getTime())) throw new Error('Valid repayment date required');
   if (!Number.isFinite(principalPaid) || principalPaid < 0 ||
       !Number.isFinite(interestPaid) || interestPaid < 0 ||
       principalPaid + interestPaid <= 0) {
@@ -19,10 +21,15 @@ function Repayments_create(session, data) {
   }
   return withLock(() => {
     const currentLoan = findRecord('Loans', 'loan_id', data.loan_id);
-    if (!currentLoan || currentLoan.status !== 'active') {
+    if (!currentLoan) {
       throw new Error('Repayments require an active loan');
     }
     const outstanding = loanOutstanding(currentLoan);
+    if (currentLoan.status !== 'active' &&
+        !(currentLoan.status === 'closed' &&
+          (outstanding.principal > 0 || outstanding.interest > 0))) {
+      throw new Error('Repayments require an active loan');
+    }
     if (principalPaid > outstanding.principal) {
       throw new Error('Principal payment exceeds the outstanding principal');
     }
@@ -35,7 +42,7 @@ function Repayments_create(session, data) {
       loan_id: currentLoan.loan_id,
       group_id: currentLoan.group_id,
       member_id: currentLoan.member_id,
-      payment_date: new Date().toISOString().slice(0, 10),
+      payment_date: paymentDate,
       principal_paid: principalPaid,
       interest_paid: interestPaid,
       payment_method: data.method || 'cash',
@@ -43,6 +50,9 @@ function Repayments_create(session, data) {
       recorded_by: session.user_id,
       status: 'active'
     });
+    if (currentLoan.status === 'closed') {
+      updateRow('Loans', 'loan_id', currentLoan.loan_id, { status: 'active' });
+    }
     const remaining = loanOutstanding(currentLoan);
     if (remaining.principal <= 0 && remaining.interest <= 0) {
       updateRow('Loans', 'loan_id', currentLoan.loan_id, { status: 'closed' });

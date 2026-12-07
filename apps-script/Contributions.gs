@@ -16,6 +16,11 @@ function monthKey(date) {
 function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
+function normalizedDateKey(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return localDateKey(value);
+  const date = String(value || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '';
+}
 function weekDueDate(period) {
   const date = new Date(period + 'T00:00:00');
   date.setDate(date.getDate() + 6);
@@ -30,7 +35,9 @@ function memberHadSharesByMonthEnd(groupId, memberId, period) {
   const monthEnd = localDateKey(new Date(parts[0], parts[1], 0));
   return rows('Share_Transactions').some(transaction =>
     transaction.group_id === groupId && transaction.member_id === memberId &&
-    isActiveLedgerEntry(transaction) && transaction.date <= monthEnd);
+    isActiveLedgerEntry(transaction) &&
+    normalizedDateKey(transaction.date) <= monthEnd &&
+    normalizedDateKey(transaction.date) !== '');
 }
 
 function Contributions_list(session, { group_id, kind }) {
@@ -106,10 +113,12 @@ function Contributions_generate(session, { group_id, kind }) {
   });
 }
 
-function Contributions_pay(session, { contribution_id, paid_amount, method, reference }) {
+function Contributions_pay(session, { contribution_id, paid_amount, method, reference, payment_date }) {
   requireRole(session, ['super_admin', 'group_admin', 'treasurer']);
   const amt = Number(paid_amount);
   if (!Number.isFinite(amt) || amt <= 0) throw new Error('Amount must be > 0');
+  const paymentDate = payment_date || new Date().toISOString().slice(0, 10);
+  if (isNaN(new Date(paymentDate).getTime())) throw new Error('Valid payment date required');
   // find contribution in either sheet
   let target = null;
   for (const name of ['Weekly_Contributions', 'Monthly_Contributions']) {
@@ -143,18 +152,22 @@ function Contributions_pay(session, { contribution_id, paid_amount, method, refe
       amount_paid: amt,
       emergency_amount: allocation.emergency,
       operations_amount: allocation.operations,
-      payment_date: new Date().toISOString().slice(0, 10),
+      payment_date: paymentDate,
       payment_method: method || 'cash',
       reference: reference || '',
       status: 'active',
       recorded_by: session.user_id,
       created_at: new Date().toISOString()
     });
+    const lastPayment = rows('Contribution_Payments')
+      .filter(payment => payment.contribution_id === contribution_id &&
+        isActiveLedgerEntry(payment))
+      .sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)))[0];
     updateRow(target.name, 'contribution_id', contribution_id, {
       paid_amount: newPaid,
-      payment_date: new Date().toISOString().slice(0, 10),
-      payment_method: method,
-      reference: reference || '',
+      payment_date: lastPayment.payment_date,
+      payment_method: lastPayment.payment_method,
+      reference: lastPayment.reference || '',
       status,
       allocation_mode: current.allocation_mode || 'ledger'
     });

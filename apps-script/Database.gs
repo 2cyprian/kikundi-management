@@ -77,8 +77,6 @@ function seedDemo() {
   });
   // Default rules
   const defaults = [
-    { fund_type: 'emergency',  contributor_category: 'family', frequency: 'weekly',  amount: 1250 },
-    { fund_type: 'operations', contributor_category: 'family', frequency: 'weekly',  amount: 250  },
     { fund_type: 'emergency',  contributor_category: 'other',  frequency: 'monthly', amount: 5000 }
   ];
   defaults.forEach(r => append('Fund_Rules', {

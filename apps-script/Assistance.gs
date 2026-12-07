@@ -15,9 +15,10 @@ function memberQualifiesForEmergency(groupId, memberId, settings) {
     m.fund_type === 'emergency' && m.contributor_category === 'other' &&
     m.status === 'active');
   if (!memberships.length) return false;
-  const start = memberships.map(m => m.start_date).sort()[0];
+  const start = memberships.map(m => normalizedDateKey(m.start_date))
+    .filter(Boolean).sort()[0];
   if (!settings.emergency_waiting_period_months) return true;
-  if (!start || isNaN(new Date(start).getTime())) return false;
+  if (!start) return false;
   const eligible = new Date(start + 'T00:00:00');
   eligible.setMonth(eligible.getMonth() + settings.emergency_waiting_period_months);
   return eligible <= new Date();

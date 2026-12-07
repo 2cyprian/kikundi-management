@@ -16,7 +16,6 @@ const CFG = {
     Expenses: ['expense_id','group_id','fund_category','date','amount','description','approval','recorded_by','reference','status','approval_status','approved_by','approved_at','rejection_reason'],
     Audit_Logs: ['log_id','timestamp','user_id','group_id','action','details']
   },
-  SHARE_PRICE: 5000,
   TOKEN_TTL_MS: 8 * 60 * 60 * 1000
 };
 
