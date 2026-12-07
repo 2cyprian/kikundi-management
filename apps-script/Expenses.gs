@@ -22,10 +22,80 @@ function Expenses_create(session, data) {
       approval: data.approval || '',
       recorded_by: session.user_id,
       reference: data.reference || '',
-      status: 'active'
+      status: 'active',
+      approval_status: 'pending'
     });
     Audit_append(session.user_id, data.group_id, 'EXPENSE_CREATE', id);
     return { ok: true, expense_id: id };
+  });
+}
+
+function expenseApproverRoles(groupId, fundCategory) {
+  if (fundCategory === 'emergency') {
+    return groupFinancialSettings(groupId).emergency_approvers;
+  }
+  return ['super_admin', 'group_admin', 'treasurer'];
+}
+
+function Expenses_approve(session, { group_id, expense_id }) {
+  assertGroup(session, group_id);
+  const expense = findRecord('Expenses', 'expense_id', expense_id);
+  if (!expense || expense.group_id !== group_id) throw new Error('Expense not found');
+  if (!expenseApproverRoles(group_id, expense.fund_category).includes(session.role)) {
+    throw new Error('Your role cannot approve this expense');
+  }
+  return withLock(() => {
+    if (!expenseApproverRoles(group_id, expense.fund_category).includes(session.role)) {
+      throw new Error('Your role cannot approve this expense');
+    }
+    const current = findRecord('Expenses', 'expense_id', expense_id);
+    if (!current || current.group_id !== group_id) throw new Error('Expense not found');
+    if (!isActiveLedgerEntry(current) || current.approval_status !== 'pending') {
+      throw new Error('Only pending expenses can be approved');
+    }
+    const available = current.fund_category === 'emergency' ? emergencyBalance(group_id)
+      : current.fund_category === 'operations' ? operationsBalance(group_id)
+      : current.fund_category === 'loan_fund' ? loanFundBreakdown(group_id).balance
+      : Infinity;
+    if (Number(current.amount) > available) {
+      throw new Error(`Insufficient ${current.fund_category} balance. Available: ${available}`);
+    }
+    updateRow('Expenses', 'expense_id', expense_id, {
+      approval_status: 'approved',
+      approved_by: session.user_id,
+      approved_at: new Date().toISOString(),
+      rejection_reason: ''
+    });
+    Audit_append(session.user_id, group_id, 'EXPENSE_APPROVE', expense_id);
+    return { ok: true };
+  });
+}
+
+function Expenses_reject(session, { group_id, expense_id, reason }) {
+  assertGroup(session, group_id);
+  const expense = findRecord('Expenses', 'expense_id', expense_id);
+  if (!expense || expense.group_id !== group_id) throw new Error('Expense not found');
+  if (!expenseApproverRoles(group_id, expense.fund_category).includes(session.role)) {
+    throw new Error('Your role cannot reject this expense');
+  }
+  if (!String(reason || '').trim()) throw new Error('Rejection reason is required');
+  return withLock(() => {
+    if (!expenseApproverRoles(group_id, expense.fund_category).includes(session.role)) {
+      throw new Error('Your role cannot reject this expense');
+    }
+    const current = findRecord('Expenses', 'expense_id', expense_id);
+    if (!current || current.group_id !== group_id) throw new Error('Expense not found');
+    if (!isActiveLedgerEntry(current) || current.approval_status !== 'pending') {
+      throw new Error('Only pending expenses can be rejected');
+    }
+    updateRow('Expenses', 'expense_id', expense_id, {
+      approval_status: 'rejected',
+      approved_by: session.user_id,
+      approved_at: new Date().toISOString(),
+      rejection_reason: String(reason).trim()
+    });
+    Audit_append(session.user_id, group_id, 'EXPENSE_REJECT', expense_id);
+    return { ok: true };
   });
 }
 

@@ -30,6 +30,8 @@ function dispatch(action, payload, session) {
     case 'groups.create':   return Groups_create(session, payload);
     case 'groups.update':   return Groups_update(session, payload);
     case 'groups.archive':  return Groups_archive(session, payload);
+    case 'group-settings.get': return GroupSettings_get(session, payload);
+    case 'group-settings.update': return GroupSettings_update(session, payload);
     case 'dashboard':       return Dashboard_summary(session, payload);
     /* members */
     case 'members.list':    return Members_list(session, payload);
@@ -53,6 +55,8 @@ function dispatch(action, payload, session) {
     case 'contributions.list':     return Contributions_list(session, payload);
     case 'contributions.generate': return Contributions_generate(session, payload);
     case 'contributions.pay':      return Contributions_pay(session, payload);
+    case 'contributions.payments': return Contributions_paymentsList(session, payload);
+    case 'contributions.payment.reverse': return Contributions_reversePayment(session, payload);
     case 'contributions.update':  return Contributions_update(session, payload);
     case 'contributions.void':    return Contributions_void(session, payload);
     case 'contributions.reverse': return Contributions_reverse(session, payload);
@@ -63,6 +67,11 @@ function dispatch(action, payload, session) {
     case 'loans.issue':     return Loans_issue(session, payload);
     case 'loans.update':    return Loans_update(session, payload);
     case 'loans.cancel':    return Loans_cancel(session, payload);
+    case 'loans.approve':   return Loans_approve(session, payload);
+    case 'loans.reject':    return Loans_reject(session, payload);
+    case 'loan-fund.summary': return LoanFund_summary(session, payload);
+    case 'loan-fund.capital': return LoanFund_addCapital(session, payload);
+    case 'loan-fund.reverse': return LoanFund_reverseCapital(session, payload);
     case 'repayments.list': return Repayments_list(session, payload);
     case 'repayments.create': return Repayments_create(session, payload);
     case 'repayments.reverse': return Repayments_reverse(session, payload);
@@ -71,6 +80,14 @@ function dispatch(action, payload, session) {
     case 'expenses.create': return Expenses_create(session, payload);
     case 'expenses.update': return Expenses_update(session, payload);
     case 'expenses.void':   return Expenses_void(session, payload);
+    case 'expenses.approve': return Expenses_approve(session, payload);
+    case 'expenses.reject': return Expenses_reject(session, payload);
+    /* emergency assistance */
+    case 'assistance.list': return Assistance_list(session, payload);
+    case 'assistance.create': return Assistance_create(session, payload);
+    case 'assistance.approve': return Assistance_approve(session, payload);
+    case 'assistance.reject': return Assistance_reject(session, payload);
+    case 'assistance.reverse': return Assistance_reverse(session, payload);
     /* reports & audit */
     case 'reports.run':     return Reports_run(session, payload);
     case 'audit.list':      return Audit_list(session, payload);

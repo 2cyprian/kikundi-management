@@ -21,16 +21,17 @@ function Shares_purchase(session, { group_id, member_id, shares, reference }) {
         currentMember.status !== 'active') {
       throw new Error('Select an active member in this group');
     }
+    const amount = n * groupFinancialSettings(group_id).share_price;
     const id = uuid('SH-');
     append('Share_Transactions', {
       txn_id: id, group_id, member_id, shares: n,
-      amount: n * CFG.SHARE_PRICE,
+      amount,
       date: new Date().toISOString().slice(0, 10),
       reference: reference || '', recorded_by: session.user_id,
       status: 'active'
     });
     Audit_append(session.user_id, group_id, 'SHARE_PURCHASE', id);
-    return { ok: true, txn_id: id, amount: n * CFG.SHARE_PRICE };
+    return { ok: true, txn_id: id, amount };
   });
 }
 
@@ -43,8 +44,11 @@ function Shares_reverse(session, { group_id, txn_id }) {
     const current = findRecord('Share_Transactions', 'txn_id', txn_id);
     if (!current || current.group_id !== group_id) throw new Error('Share transaction not found');
     if (!isActiveLedgerEntry(current)) throw new Error('Share transaction is already reversed');
-    const availableShares = memberShareValue(group_id, current.member_id) - Number(current.amount);
-    if (availableShares < outstandingPrincipal(group_id, current.member_id)) {
+    const remainingShareValue = memberShareValue(group_id, current.member_id) -
+      Number(current.amount);
+    const collateralLimit = remainingShareValue *
+      Number(groupFinancialSettings(group_id).loan_to_share_percent) / 100;
+    if (collateralLimit < outstandingPrincipal(group_id, current.member_id)) {
       throw new Error('Cannot reverse shares that are securing an outstanding loan');
     }
     updateRow('Share_Transactions', 'txn_id', txn_id, { status: 'reversed' });
