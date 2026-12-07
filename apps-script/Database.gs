@@ -11,6 +11,14 @@ function rows(name) {
   return v.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
 }
 
+function findRecord(name, idField, idValue) {
+  return rows(name).find(r => String(r[idField]) === String(idValue)) || null;
+}
+
+function isActiveLedgerEntry(record) {
+  return !['void', 'reversed', 'cancelled'].includes(String(record.status || '').toLowerCase());
+}
+
 function append(name, obj) {
   const sh = sheet(name);
   const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
