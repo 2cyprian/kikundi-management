@@ -207,6 +207,7 @@ legend { font-weight: 600; font-size: 15px; margin-bottom: 12px; color: var(--mu
 
 .field { margin-bottom: 14px; }
 .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+.checkbox-label { display: inline-flex; align-items: center; gap: 7px; margin: 0 12px 8px 0; color: var(--text); }
 .field input, .field select, .field textarea {
   width: 100%;
   padding: 9px 11px;

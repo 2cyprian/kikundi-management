@@ -21,8 +21,64 @@
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
       const canManage = ['super_admin','group_admin'].includes(currentUser().role);
       try {
-        const { rules } = await api('rules.list', { group_id: g });
+        const [{ rules }, { settings }] = await Promise.all([
+          api('rules.list', { group_id: g }),
+          api('group-settings.get', { group_id: g })
+        ]);
+        const roleChoices = [
+          ['super_admin', 'Super Admin'],
+          ['group_admin', 'Group Admin'],
+          ['treasurer', 'Treasurer']
+        ];
+        const roleFields = (name, selected) => roleChoices.map(([value, label]) => `
+          <label class="checkbox-label">
+            <input type="checkbox" name="${name}" value="${value}"
+              ${selected.includes(value) ? 'checked' : ''}> ${label}
+          </label>
+        `).join('');
         root.innerHTML = `
+          <form id="financial-settings">
+            <fieldset><legend>Group financial settings</legend>
+              <div class="row-3">
+                <div class="field"><label>Share price (TSh)</label>
+                  <input name="share_price" type="number" min="1" step="0.01"
+                    value="${esc(settings.share_price)}" required></div>
+                <div class="field"><label>Weekly contribution total (TSh)</label>
+                  <input name="weekly_total" type="number" min="1" step="0.01"
+                    value="${esc(settings.weekly_total)}" required></div>
+                <div class="field"><label>Weekly Emergency allocation (TSh)</label>
+                  <input name="weekly_emergency_amount" type="number" min="0" step="0.01"
+                    value="${esc(settings.weekly_emergency_amount)}" required></div>
+              </div>
+              <div class="row-3">
+                <div class="field"><label>Loan limit (% of share value)</label>
+                  <input name="loan_to_share_percent" type="number" min="0" step="0.01"
+                    value="${esc(settings.loan_to_share_percent)}" required></div>
+                <div class="field"><label>Loan interest rate (%)</label>
+                  <input name="loan_interest_rate" type="number" min="0" step="0.01"
+                    value="${esc(settings.loan_interest_rate)}" required></div>
+                <div class="field"><label>Interest method</label>
+                  <select name="loan_interest_method">
+                    <option value="flat_per_term" ${settings.loan_interest_method === 'flat_per_term' ? 'selected' : ''}>Flat per term</option>
+                    <option value="simple_annual" ${settings.loan_interest_method === 'simple_annual' ? 'selected' : ''}>Simple annual</option>
+                  </select></div>
+              </div>
+              <div class="row">
+                <div class="field"><label>Emergency assistance limit per request (TSh; 0 = no limit)</label>
+                  <input name="emergency_assistance_limit" type="number" min="0" step="0.01"
+                    value="${esc(settings.emergency_assistance_limit)}" required></div>
+                <div class="field"><label>Emergency membership waiting period (months)</label>
+                  <input name="emergency_waiting_period_months" type="number" min="0" step="1"
+                    value="${esc(settings.emergency_waiting_period_months)}" required></div>
+              </div>
+              <div class="field"><label>Loan approvers</label>
+                <div class="row">${roleFields('loan_approvers', settings.loan_approvers)}</div></div>
+              <div class="field"><label>Emergency assistance approvers</label>
+                <div class="row">${roleFields('emergency_approvers', settings.emergency_approvers)}</div></div>
+              <p class="muted">Opening Loan Fund capital must be recorded as a capital transaction, not edited here.</p>
+              <button type="submit">Save settings</button>
+            </fieldset>
+          </form>
           <form id="new-rule">
             <fieldset><legend>Add contribution rule</legend>
               <div class="row-3">
@@ -69,6 +125,32 @@
             `}
           ], rules)}
         `;
+        const settingsForm = createFormModal(
+          '#financial-settings', 'Group financial settings', 'Configure finances', canManage);
+        settingsForm.form?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await api('group-settings.update', {
+              group_id: g,
+              settings: {
+                share_price: Number(fd.get('share_price')),
+                weekly_total: Number(fd.get('weekly_total')),
+                weekly_emergency_amount: Number(fd.get('weekly_emergency_amount')),
+                loan_to_share_percent: Number(fd.get('loan_to_share_percent')),
+                loan_interest_rate: Number(fd.get('loan_interest_rate')),
+                loan_interest_method: fd.get('loan_interest_method'),
+                emergency_assistance_limit: Number(fd.get('emergency_assistance_limit')),
+                emergency_waiting_period_months: Number(fd.get('emergency_waiting_period_months')),
+                loan_approvers: fd.getAll('loan_approvers'),
+                emergency_approvers: fd.getAll('emergency_approvers')
+              }
+            });
+            settingsForm.close();
+            toast('Financial settings saved');
+            bootstrap();
+          } catch (err) { toast(err.message, 'error'); }
+        });
         const ruleForm = createFormModal(
           '#new-rule', 'Add contribution rule', 'Add rule', canManage);
         ruleForm.form?.addEventListener('submit', async (e) => {

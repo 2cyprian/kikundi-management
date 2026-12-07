@@ -1,648 +1,476 @@
 # KIKUNDI MANAGEMENT SYSTEM
-## Technical Documentation & Implementation Specification
+## Technical Documentation — Version 1.2
 
-**Version:** 1.1  
-**Date:** December 2026  
-**Currency:** Tanzanian Shillings (TZS)
+**Status:** Updated Business Rules and Technical Specification  
+**Architecture:** HTML, CSS, JavaScript + Google Apps Script + Google Sheets  
+**Hosting:** GitHub Pages  
+**Currency:** Tanzanian Shilling (TZS)
 
 ---
 
-## 1. Project Overview
+# 1. Project Overview
 
-Develop a lightweight, responsive web application for managing multiple savings, family and investment groups.
+Kikundi Management System is a web-based application for managing group members, share ownership, contributions, emergency funds, office expenses, loans and financial reports.
 
-The system replaces manual spreadsheets with centralized management of:
+The system will support multiple groups, with independent member records, financial transactions, configurable rules and reports.
 
-- Groups and members.
-- Independent fund memberships.
-- Share ownership.
-- Weekly family contributions.
-- Monthly external emergency contributions.
-- Emergency and operations funds.
-- Loans and repayments.
-- Expenses.
-- Financial reports.
+The initial implementation will use Google Apps Script as the backend and Google Sheets as the database. The architecture should allow future migration to PostgreSQL without rewriting the entire business logic.
 
-## 2. Technology Stack
+# 2. Core Business Structure
 
-| Layer | Technology |
+The system will manage two main membership categories:
+
+1. Share Members — members who purchase shares and qualify for loans.
+2. Emergency-only Members — members who contribute to the Emergency Fund without purchasing shares.
+
+Membership in the Emergency Fund and ownership of shares must be managed independently.
+
+A member may belong to both categories, but being an Emergency-only member does not automatically grant share ownership or loan eligibility.
+
+# 3. Share Management
+
+## 3.1 Share Rules
+
+- Price per share: configurable in group settings (initial value TSh 5,000).
+- Members can purchase one or more shares.
+- Share purchases must be recorded as individual transactions.
+- Each member must have a complete share purchase history.
+
+## 3.2 Share Records
+
+The system must track:
+
+- Member
+- Number of shares purchased
+- Price per share
+- Total purchase amount
+- Transaction date
+- Payment reference
+- Recorded by
+- Transaction status
+
+**Calculation:**
+
+Total Share Value = Total Shares × configured share price
+
+The configured price applies to new purchases. Historical transactions retain
+their recorded amounts.
+
+Shares represent member ownership and form the basis for loan eligibility.
+
+# 4. Contribution Management
+
+The system has two contribution arrangements.
+
+## 4.1 Share Members — Weekly Community Contribution
+
+Every share member contributes one configurable weekly amount. The initial
+total is TSh 1,500.
+
+The contribution is automatically allocated as follows:
+
+| Fund | Weekly Amount | Four-week Equivalent |
+|---|---:|---:|
+| Emergency Fund | TSh 1,250 | TSh 5,000 |
+| Office Operations | TSh 250 | TSh 1,000 |
+| **Total** | **TSh 1,500** | **TSh 6,000** |
+
+The weekly payment is one schedule and one or more receipts, allocated
+proportionally into two separate financial accounts. The default split for a
+TSh 1,500 payment is TSh 1,250 Emergency and TSh 250 Operations. The total and
+Emergency share are group settings; Operations receives the remainder.
+
+The Emergency and Operations allocations are stored on each receipt, so later
+settings changes do not rewrite historical allocations.
+
+## 4.2 Emergency-only Members
+
+Emergency-only members (members without shares) contribute:
+
+- TSh 5,000 per month by default; the monthly amount is configurable through
+  contribution rules.
+- The full amount goes into the Emergency Fund.
+- They do not automatically purchase shares.
+- They do not automatically contribute to Office Operations.
+- They are not eligible for shareholder loans.
+
+## 4.3 Contribution Tracking
+
+The system must track:
+
+- Expected contribution
+- Actual amount paid
+- Outstanding amount
+- Payment date
+- Contribution period
+- Payment method
+- Reference number
+- Member and membership category
+
+The system must support partial payments, late payments and advance payments.
+
+Expected contributions must never be treated as actual cash received.
+Each payment receipt records its fund allocations and can be individually
+reversed without deleting its history.
+
+# 5. Emergency Fund Management
+
+The Emergency Fund supports members when challenges or emergencies occur.
+
+## 5.1 Sources of Emergency Funds
+
+The fund receives money from:
+
+1. Share members: TSh 1,250 weekly.
+2. Emergency-only members: TSh 5,000 monthly.
+
+## 5.2 Emergency Disbursement
+
+When a challenge or emergency occurs, money may be released from the Emergency Fund according to the group's approval rules.
+
+Each disbursement must record:
+
+- Beneficiary or affected member
+- Reason for assistance
+- Amount released
+- Date
+- Approving authority
+- Person recording the transaction
+- Supporting reference or document
+- Transaction status
+
+Emergency disbursements must be recorded as Emergency Fund expenses or assistance, not as loans.
+The system must not automatically create a repayment obligation for an emergency beneficiary.
+
+Assistance requests begin as pending. Only configured approvers may approve or
+reject them; approval checks the current Emergency balance and makes the
+disbursement effective. Rejected and pending requests do not reduce the
+balance. Approved assistance can be reversed with an audit record.
+
+## 5.3 Emergency Fund Balance
+
+Emergency Balance = Actual Emergency Contributions Received − Approved Emergency Expenses − Approved Assistance
+
+Pending or rejected disbursements must not reduce the available balance.
+
+# 6. Office Operations Fund
+
+The Office Operations Fund receives TSh 250 weekly from each share member.
+
+It is used for approved group administration and office expenses.
+
+The system must track:
+
+- Contributions received
+- Expenses
+- Expense categories
+- Approvals
+- Supporting documents
+- Current balance
+
+Office Operations funds must not be mixed with Emergency Fund or share capital.
+
+# 7. Loan Management
+
+## 7.1 Loan Eligibility
+
+Loans are available to Share Members only.
+
+Emergency-only members are not eligible for loans.
+
+## 7.2 Loan Conditions
+
+Loan eligibility is based on the member's share ownership and the group's approved lending rules.
+
+The maximum loan-to-share ratio is configurable (initial value 100%).
+
+Loan requests remain pending until an authorized approver approves them.
+Approval checks both available share collateral and available Loan Fund cash.
+The initial Loan Fund opening balance is TSh 0; capital must be recorded as a
+separate Loan Fund transaction before it can support disbursements.
+
+The configurable interest rate initially defaults to 5% flat per term.
+Supported methods are flat per term and simple annual. The rate and method are
+captured on each loan request; repayments cannot exceed remaining principal or
+interest due.
+
+The system must track:
+
+- Member
+- Total share value
+- Loan principal
+- Interest rate
+- Interest calculation method
+- Total amount due
+- Loan date
+- Due date
+- Repayment schedule
+- Approval status
+- Outstanding balance
+
+## 7.3 Share Collateral
+
+The system must preserve the member's actual share ownership when a loan is issued.
+
+Available Share Collateral = Total Share Value − Outstanding Loan Principal
+
+Principal repayments restore available collateral. Interest payments do not.
+
+The system must prevent a member from receiving a loan above the approved eligibility limit.
+
+## 7.4 Loan Repayments
+
+Every repayment must be linked to a specific loan.
+
+The system must separately record:
+
+- Principal paid
+- Interest paid
+- Payment date
+- Payment method
+- Reference
+- Recorded by
+
+The system must calculate the remaining principal and interest balances and prevent accidental over-repayment.
+
+# 8. Financial Separation
+
+The system must maintain separate financial accounts.
+
+| Account | Main Source | Main Purpose |
+|---|---|---|
+| Share Capital | Share purchases | Member ownership |
+| Emergency Fund | Weekly and monthly contributions | Emergency assistance |
+| Office Operations | Weekly TSh 250 contributions | Administration |
+| Loan Fund | Allocated lending capital and loan recoveries | Lending activities |
+
+Loan principal repayments, interest income and lending capital must be recorded separately in the financial ledger. Only approved Loan Fund expenses reduce Loan Fund cash.
+
+Share capital must not automatically be treated as cash available for emergency expenses or lending.
+
+# 9. Expense Management
+
+All expenses must have:
+
+- Transaction date
+- Fund or account
+- Category
+- Amount
+- Description
+- Recorded by
+- Approved by
+- Supporting reference
+- Status
+
+Expenses must affect only the account to which they belong. New expenses are
+pending until approved by an authorized role; only approved expenses reduce
+balances. Rejected, pending and reversed expenses do not reduce balances.
+
+# 10. Database Structure
+
+Initial Google Sheets database: **Kikundi DB**
+
+The implementation will use the following sheets:
+
+1. Groups
+2. Users
+3. Members
+4. Fund_Membership
+5. Fund_Rules
+6. Share_Transactions
+7. Weekly_Contributions
+8. Monthly_Contributions
+9. Contribution_Payments
+10. Loans
+11. Loan_Repayments
+12. Loan_Fund_Transactions
+13. Emergency_Assistance
+14. Expenses
+15. Audit_Logs
+
+## 10.1 Important Database Rules
+
+- Fund_Membership must independently identify Emergency and Operations membership.
+- Share ownership must be calculated from Share_Transactions.
+- Emergency-only members must be identifiable without share ownership.
+- Share member weekly payments must be allocated between Emergency and Operations.
+- Emergency-only monthly payments must go entirely to Emergency.
+- Loan records must only reference eligible share members.
+- Emergency disbursements must be distinguishable from loans.
+- Every transaction must belong to the correct group.
+- Transaction records must not be silently deleted.
+- One payment may allocate to multiple funds; actual allocations are stored
+  in Contribution_Payments.
+- Loan Fund capital and emergency assistance use dedicated ledgers.
+
+## 10.2 Schema rollout and legacy data
+
+Back up the spreadsheet before deploying schema changes. Deploy the Apps Script
+and run `initDatabase()` to append the new headers and create the new sheets.
+Existing groups without saved financial settings use the initial defaults
+until an administrator saves group settings.
+
+Existing share purchases retain their recorded amounts when the share price is
+changed. Existing contribution schedules remain valid legacy records and are
+classified by their Fund_Membership. New receipts record explicit allocations.
+Older expense rows without an approval status remain treated as approved for
+balance continuity. Existing active loans remain recorded as disbursed; groups
+must reconcile Loan Fund capital against actual cash before approving further
+loans.
+
+# 11. Application Modules
+
+The application will include:
+
+1. Dashboard
+2. Group Management
+3. User and Role Management
+4. Member Management
+5. Share Management
+6. Emergency Membership
+7. Weekly Contributions
+8. Monthly Contributions
+9. Emergency Fund Management and assistance approvals
+10. Office Operations
+11. Loan Management and Loan Fund capital
+12. Loan Repayments
+13. Expense Management and approvals
+14. Financial Reports
+15. Audit Logs
+16. System Settings
+
+# 12. User Roles and Permissions
+
+Initial roles:
+
+- Super Admin
+- Group Admin
+- Treasurer
+- Viewer
+
+Permissions must be checked on the backend, not only hidden in the frontend.
+
+Financial approvals, loan approvals, reversals and sensitive configuration
+changes must be restricted to authorized users. Default loan approvers are
+Super Admin, Group Admin and Treasurer. Default Emergency assistance approvers
+are Group Admin and Treasurer. Groups may configure these role lists.
+
+# 13. Reports
+
+The system must provide:
+
+- Member register
+- Share ownership report
+- Share purchase history
+- Weekly contribution report
+- Monthly Emergency contribution report
+- Emergency Fund balance report
+- Emergency assistance/disbursement report
+- Office Operations report
+- Annual financial statement
+- Loan eligibility report
+- Loan outstanding report
+- Loan repayment report
+- Expense report
+- Overall financial summary
+
+Reports must support date filters and export to CSV, PDF and printable HTML.
+
+# 14. Technology Stack
+
+| Component | Technology |
 |---|---|
-| Frontend | HTML5, CSS3, JavaScript |
+| Frontend | HTML, CSS, JavaScript |
 | Hosting | GitHub Pages |
 | Backend | Google Apps Script |
 | Database | Google Sheets |
-| Authentication | Secure administrator sessions |
-| Reports | CSV, PDF, printable HTML |
-| Automation | Apps Script triggers |
-| Version control | GitHub |
-| Deployment | GitHub Pages + clasp |
+| Version Control | Git and GitHub |
+| Apps Script Deployment | clasp |
+| Reports | CSV, PDF, Printable HTML |
 
-## 3. Application Architecture
+Business rules must be implemented in reusable backend services rather than scattered across frontend code or spreadsheet formulas.
 
-The application supports multiple independent groups.
+# 15. Security and Data Integrity
 
-Each group has its own members, financial rules, fund memberships, transactions and reports.
+The system must implement:
 
-The system must not assume that a member registered in one fund automatically belongs to another.
+- Authentication and session management
+- Backend role and permission checks
+- Group-level data isolation
+- Input validation
+- Audit logging
+- Duplicate payment prevention
+- Transaction references
+- Reversal instead of silent deletion
+- Protection against concurrent financial updates
+- Secure handling of user credentials
 
-### Core modules
+Passwords must never be stored as plain text.
 
-1. Dashboard
-2. Group management
-3. Member management
-4. Fund membership
-5. Share management
-6. Weekly contributions
-7. Emergency fund
-8. Operations fund
-9. Loan management
-10. Loan repayments
-11. Expenses
-12. Reports
-13. User management
-14. Audit logs
-15. Settings
+The application must not trust user IDs, group IDs or roles submitted directly by the browser without validating the authenticated session.
 
----
+# 16. Implementation Phases
 
-## 4. Membership Architecture
+**Phase 1 — Foundation**
+- Create GitHub repository.
+- Set up Google Sheets database.
+- Configure Google Apps Script.
+- Test backend connectivity.
+- Establish authentication and group isolation.
 
-A member can belong to one or multiple funds independently.
-
-Supported membership arrangements:
-
-- Shares only.
-- Emergency Fund only.
-- Shares and Emergency Fund.
-- Other approved fund combinations.
-
-Emergency Fund contributors can also be people outside the family membership.
-
-Each member has a unique member ID.
-
-Member information includes:
-
-- Full name.
-- Phone number.
-- Registration date.
-- Status.
-- Notes.
-
-### Fund membership records
-
-Each fund membership must have its own record.
-
-Required fields:
-
-- membership_id
-- group_id
-- member_id
-- fund_type
-- contributor_category
-- contribution_frequency
-- contribution_amount
-- start_date
-- end_date
-- status
-
-This allows one person to have different contribution arrangements in different funds.
-
----
-
-## 5. Family Group Financial Rules
-
-### 5.1 Share Management
-
-- One share costs TSh 5,000.
-- Members can purchase multiple shares.
-- Each purchase is recorded separately.
-- Share ownership is calculated from transaction history.
-- Members must have individual share statements.
-
-Calculations:
-
-Share count = Total share purchase value / 5,000
-
-Share value = Total valid share purchases.
-
-### 5.2 Weekly Family Contributions
-
-Every participating family member contributes TSh 1,500 weekly.
-
-The amount is divided into:
-
-| Fund | Weekly amount |
-|---|---:|
-| Emergency Fund | TSh 1,250 |
-| Operations Fund | TSh 250 |
-| Total | TSh 1,500 |
-
-These two contributions must be recorded as separate financial transactions.
-
-Family membership in the relevant funds must be active before contributions are expected.
-
-### 5.3 Other Emergency Fund Contributors
-
-The Emergency Fund also accepts contributions from other people who are not necessarily members of the family group or share ownership system.
-
-Their contribution arrangement is:
-
-| Item | Rule |
-|---|---|
-| Fund | Emergency Fund |
-| Contribution | TSh 5,000 |
-| Frequency | Monthly |
-| Share ownership | Not required |
-| Family membership | Not required |
-| Operations contribution | Not automatically required |
-
-These contributors must have independent Emergency Fund membership records.
-
-They must not automatically appear in the share register or family operations collection schedule.
-
-### 5.4 Contribution Categories
-
-The system must support at least these two Emergency Fund contribution plans:
-
-| Contributor category | Frequency | Amount |
-|---|---|---:|
-| Family contributor | Weekly | TSh 1,250 |
-| Other contributor | Monthly | TSh 5,000 |
-
-Contribution amounts and schedules must be configurable through group settings.
-
-Do not hardcode contribution rules in the frontend.
-
-### 5.5 Contribution Tracking
-
-The system must support:
-
-- Weekly payment recording.
-- Monthly payment recording.
-- Individual payment history.
-- Bulk payment entry.
-- Partial payments.
-- Unpaid contributions.
-- Advance payments.
-- Late payments.
-- Payment references.
-
-The system must distinguish between expected contributions and actual collected money.
-
-Generating a contribution schedule must never automatically mark a member as paid.
-
----
-
-## 6. Loan Management
-
-Shares are used as the basis for determining loan eligibility.
-
-The system must maintain:
-
-- Total share value.
-- Outstanding loan principal.
-- Available share collateral.
-
-Formula:
-
-Available share collateral = Total share value - Outstanding loan principal.
-
-When a member borrows, available collateral decreases.
-
-When principal is repaid, available collateral increases.
-
-Interest repayment does not restore share collateral.
-
-Actual share ownership must never be deleted or reduced simply because a member borrows.
-
-Loan limits and interest calculation methods must be configurable.
-
-### Loan records
-
-- loan_id
-- group_id
-- member_id
-- principal
-- interest_rate
-- total_due
-- loan_date
-- repayment_period
-- due_date
-- status
-- approved_by
-
-### Repayment records
-
-- repayment_id
-- loan_id
-- member_id
-- payment_date
-- principal_paid
-- interest_paid
-- payment_method
-- reference
-- recorded_by
-
-Every repayment must be connected to an existing loan.
-
----
-
-## 7. Expense Management
-
-Expenses must be categorized by fund.
-
-Supported categories:
-
-- Emergency.
-- Operations.
-- Loan fund.
-- Other approved categories.
-
-Every expense requires:
-
-- Expense ID.
-- Group ID.
-- Fund category.
-- Date.
-- Amount.
-- Description.
-- Approval information.
-- Recorded by.
-- Supporting reference.
-
-Expenses must affect only their respective fund balances.
-
----
-
-## 8. Database Structure — Google Sheets
-
-One Google Spreadsheet will contain the following tabs:
-
-| Sheet | Purpose |
-|---|---|
-| Groups | Group records |
-| Users | System administrators |
-| Members | Member information |
-| Fund_Membership | Independent fund memberships |
-| Fund_Rules | Financial rules and contribution plans |
-| Share_Transactions | Share purchases and reversals |
-| Weekly_Contributions | Weekly family contributions |
-| Monthly_Contributions | Monthly emergency contributions |
-| Loans | Loan records |
-| Loan_Repayments | Repayment records and reversals |
-| Expenses | Financial expenses and voids |
-| Audit_Logs | Activity history |
-
-All financial records must have unique IDs and group IDs.
-
-The database must retain transaction history rather than storing only the latest balance.
-
-Share transactions, loan repayments, and expenses include a status field. Existing spreadsheets must be migrated by running `initDatabase()` after deploying the updated Apps Script; blank status values on older rows are treated as active.
-
-### Contribution record fields
-
-Both weekly and monthly contribution records must support:
-
-- contribution_id
-- group_id
-- member_id
-- membership_id
-- contribution_period
-- expected_amount
-- paid_amount
-- payment_date
-- payment_method
-- reference
-- status
-- recorded_by
-- created_at
-
-A unified contribution ledger can be used internally, provided it preserves the distinction between weekly and monthly contribution schedules.
-
----
-
-## 9. Financial Calculation Engine
-
-### Emergency Fund
-
-Emergency balance = Total collected emergency contributions - Approved emergency expenses.
-
-Both weekly family contributions and monthly other contributions are included.
-
-### Operations Fund
-
-Operations balance = Family operations contributions - Approved operations expenses.
-
-Other monthly Emergency Fund contributors are not automatically charged operations contributions.
-
-### Shares
-
-Share value = Sum of valid share purchase transactions.
-
-### Loans
-
-Outstanding principal = Loan principal - Principal repayments.
-
-### Collection reporting
-
-The application must distinguish:
-
-- Expected contributions.
-- Actual payments.
-- Outstanding contributions.
-- Advance payments.
-- Partial payments.
-
-Unpaid amounts must not be included in actual fund balances.
-
----
-
-## 10. Application Pages
-
-| Page | Functionality |
-|---|---|
-| Login | Administrator authentication |
-| Dashboard | Read-only financial overview |
-| Groups | Create and rename groups; archive groups without erasing their records |
-| Members | Create and edit member profiles; deactivate members and end active fund memberships |
-| Member Profile | Individual financial statement |
-| Fund Membership | Create memberships, edit end dates, and end or reactivate memberships |
-| Shares | Purchase shares; reverse transactions while retaining their history |
-| Weekly Contributions | Generate schedules, record payments, edit or void unpaid schedules, and reverse recorded payments |
-| Monthly Contributions | Manage other Emergency Fund collections with the same schedule and payment controls |
-| Emergency Fund | Read-only balance and expense summary; manage expenses in the Expenses page |
-| Operations | Read-only balance and expense summary; manage expenses in the Expenses page |
-| Loans | Issue loans; edit terms before repayment; cancel loans with no active repayments |
-| Repayments | Record and reverse repayments; original repayment records remain in history |
-| Expenses | Create expenses, edit descriptive and approval details, and void expenses |
-| Reports | Generate and export read-only financial reports |
-| Settings | Create, edit, and archive contribution rules |
-| Audit Logs | Read-only, append-only transaction history |
-
-Dashboard totals, generated reports, and audit records are intentionally read-only. Financial transaction amounts and classifications are not silently overwritten: correct them with the relevant reversal or void operation, then enter a replacement transaction. Create forms open in accessible dialogs from Add buttons so long lists remain visible; API requests show a loading indicator only when they take noticeable time. The dashboard explains each total and links to the setup steps.
-
----
-
-## 11. Backend Architecture
-
-Google Apps Script handles all database operations.
-
-Responsibilities:
-
-1. Authentication.
-2. Authorization.
-3. Input validation.
-4. Database reads and writes.
-5. Financial calculations.
-6. Duplicate transaction prevention.
-7. Report generation.
-8. Audit logging.
-9. Scheduled backups.
-
-Use LockService for financial write operations.
-
-Use unique transaction IDs and idempotency checks to prevent duplicate payments.
-
-The frontend must never access private Google Sheets directly.
-
-Every create, update, archive, void, and reversal operation must be authorized and validated by the Apps Script backend, scoped to the user's group, performed under a lock where it can affect balances, and written to the audit log. Physical deletion is not available for financial or audit records.
-
-Because the frontend is served as static files, it cannot read `.env` or `process.env` at runtime. Run `npm run build:config` before serving or deploying to generate `assets/js/config.js` from `GOOGLE_SCRIPT_URL` and `DEPLOYMENT_ID`. Only those public endpoint settings are included; backend secrets must never be placed in frontend files.
-
----
-
-## 12. User Roles
-
-### Super Admin
-- Manage groups.
-- Manage administrators.
-- Configure system settings.
-
-### Group Admin
-- Manage members.
-- Manage fund memberships.
-- Manage group transactions.
-- Access reports.
-
-### Treasurer
-- Record share purchases.
-- Record weekly contributions.
-- Record monthly emergency contributions.
-- Manage loans and repayments.
-- Record expenses.
-
-### Viewer
-- View authorized financial reports and member statements.
-
-All permissions must be validated by the backend.
-
----
-
-## 13. Reports and Exports
-
-The system must generate:
-
-### Member reports
-- Complete member register.
-- Share ownership statements.
-- Individual transaction statements.
-- Emergency contribution statements.
-- Weekly payment history.
-- Monthly payment history.
-- Outstanding contribution reports.
-
-### Financial reports
-- Share capital report.
-- Weekly collection report.
-- Monthly emergency collection report.
-- Emergency Fund statement.
-- Operations Fund statement.
-- Loan outstanding report.
-- Loan repayment report.
-- Expense report.
-- Monthly financial statement.
-- Annual financial statement.
-
-All reports must support date filtering and group filtering.
-
-The Emergency Fund statement combines paid weekly family Emergency Fund contributions, paid monthly Emergency Fund contributions, and Emergency Fund expenses. It must exclude Operations Fund contributions. The annual financial statement summarizes Emergency Fund and Operations Fund income and expenses, share capital, loan disbursements, and repayments; it defaults to the current calendar year when no date range is supplied.
-
-Exports:
-- CSV.
-- PDF.
-- Printable HTML.
-
----
-
-## 14. Design System
-
-Official color palette:
-
-```css
-:root {
-  --bg: #f5f6f1;
-  --text: #0f1a22;
-  --muted: #465b67;
-  --blue: #365b78;
-  --cream: #514c29;
-  --accent: #146a56;
-  --tone: #e8eeea;
-  --line: #b2c1c5;
-  --header: rgba(245, 246, 241, .94);
-  --input: #fff;
-  --focus: #146a56;
-}
-```
-
-Design requirements:
-
-- Minimalist financial dashboard.
-- Responsive desktop and mobile interface.
-- Clean tables; create forms open in scrollable modal dialogs from Add buttons.
-- Show an accessible loading indicator for delayed backend requests.
-- Explain dashboard totals and provide direct links to common setup tasks.
-- Clear transaction confirmations.
-- Accessible buttons and inputs.
-- Consistent colors and typography.
-- No unnecessary gradients or animations.
-
----
-
-## 15. Security and Data Integrity
-
-Security requirements:
-
-- Secure administrator authentication.
-- Backend permission validation.
-- Group-level data isolation.
-- Duplicate payment protection.
-- Transaction audit logs.
-- Reversal instead of deletion.
-- Role- and group-scoped CRUD operations.
-- Append-only audit records for edits, archives, voids, and reversals.
-- Preserve paid financial history; only unpaid contribution schedules may be edited or voided.
-- Preserve share and repayment history through reversal status rather than deletion.
-- Scheduled backups.
-- No exposed credentials.
-- Controlled access to Google Sheets.
-
-The integration between GitHub Pages and Apps Script must undergo an early CORS and authentication proof of concept.
-
----
-
-## 16. Project Structure
-
-```text
-kikundi-management/
-├── index.html
-├── assets/
-│   ├── css/
-│   ├── js/
-│   └── images/
-├── modules/
-│   ├── dashboard/
-│   ├── groups/
-│   ├── members/
-│   ├── membership/
-│   ├── shares/
-│   ├── contributions/
-│   ├── emergency/
-│   ├── operations/
-│   ├── loans/
-│   ├── repayments/
-│   ├── expenses/
-│   ├── reports/
-│   └── settings/
-├── apps-script/
-│   ├── Code.gs
-│   ├── Config.gs
-│   ├── Auth.gs
-│   ├── Database.gs
-│   ├── Members.gs
-│   ├── Shares.gs
-│   ├── Contributions.gs
-│   ├── Loans.gs
-│   ├── Repayments.gs
-│   ├── Expenses.gs
-│   ├── Reports.gs
-│   └── Audit.gs
-└── README.md
-```
-
----
-
-## 17. Implementation Sequence
-
-**Phase 1: Foundation**
-- GitHub repository.
-- Frontend structure.
-- Google Sheets database.
-- Apps Script backend.
-- API connection and authentication proof of concept.
-
-**Phase 2: Groups and Members**
+**Phase 2 — Members and Shares**
 - Group management.
 - Member registration.
-- Independent fund memberships.
-- Contribution plans.
-
-**Phase 3: Financial Management**
 - Share purchases.
-- Weekly family contributions.
-- Monthly emergency contributions.
-- Emergency and operations funds.
-- Expenses.
+- Share ownership calculations.
 
-**Phase 4: Loans**
-- Loan applications.
-- Approval and disbursement.
-- Share collateral calculations.
-- Repayments.
+**Phase 3 — Contributions and Funds**
+- Emergency membership.
+- Weekly share member contributions.
+- Monthly Emergency-only contributions.
+- Automatic fund allocation.
+- Fund balance calculations.
 
-**Phase 5: Reports**
-- Dashboard.
-- Member statements.
-- Weekly and monthly reports.
-- Financial summaries.
+**Phase 4 — Loans and Emergency Assistance**
+- Loan eligibility.
+- Loan applications and approvals.
+- Loan disbursement and repayments.
+- Emergency assistance approvals and disbursements.
+
+**Phase 5 — Expenses and Reports**
+- Office expenses.
+- Emergency expenses.
+- Financial reports.
 - CSV and PDF exports.
 
-**Phase 6: Security and Deployment**
-- Role permissions.
-- Audit logs.
-- Backups.
-- Testing.
+**Phase 6 — Testing and Deployment**
+- Permission testing.
+- Financial calculation testing.
+- Duplicate transaction testing.
+- Multi-group isolation testing.
 - Production deployment.
+
+# 17. Confirmed Initial Policies
+
+The initial settings use these confirmed values:
+
+- Share price: TSh 5,000.
+- Weekly payment: TSh 1,500; Emergency allocation TSh 1,250; Operations receives
+  the remainder.
+- Maximum loan-to-share ratio: 100%.
+- Loan interest: configurable; initial rate 5% flat per term.
+- Loan approvers: Super Admin, Group Admin and Treasurer.
+- Emergency assistance approvers: Group Admin and Treasurer.
+- Emergency assistance limit: none (0 means unlimited).
+- Emergency-only waiting period: 0 months.
+- Contribution weeks start Monday; monthly contributions are due at month-end.
+- Initial Loan Fund capital: TSh 0, with subsequent capital recorded in the
+  capital ledger.
+
+Loan repayment duration is selected per request. These defaults are group
+settings rather than hardcoded financial calculations.
 
 ---
 
-## 18. Acceptance Criteria
-
-The first release must support:
-
-1. Multiple independent groups.
-2. Members registered in different funds independently.
-3. Share ownership and purchase history.
-4. Family weekly emergency contributions of TSh 1,250.
-5. Family weekly operations contributions of TSh 250.
-6. Other Emergency Fund contributors paying TSh 5,000 monthly.
-7. Separate weekly and monthly collection reports.
-8. No automatic operations contribution for other monthly emergency contributors.
-9. Loan collateral calculations based on share ownership.
-10. Principal repayment restoring available collateral.
-11. Interest tracked separately.
-12. Expenses assigned to the correct fund.
-13. Individual member statements.
-14. Group financial reports.
-15. Administrator access control.
-16. Auditable financial transactions.
-17. Management pages support authorized create, read, update, and safe archive/reversal operations.
-18. Emergency Fund statements include both weekly and monthly Emergency Fund contributions, but exclude Operations Fund contributions.
-19. Annual financial statements can be generated for a selected date range and default to the current calendar year.
-
-## 19. Future Scalability
-
-Keep the financial calculation engine and business logic independent of Google Sheets.
-
-This allows future migration to PostgreSQL without redesigning the entire frontend or financial rules.
-
-**Final architecture decision:** HTML, CSS and JavaScript frontend, Google Apps Script backend and Google Sheets database for the initial production version.
+**Document Version:** 1.2  
+**Main Update:** Separate Emergency-only membership, shareholder contributions, fund allocation, shareholder-only loans and emergency assistance.

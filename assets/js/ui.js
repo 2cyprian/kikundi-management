@@ -39,6 +39,8 @@ function tableHtml(columns, rows, opts = {}) {
 }
 function confirmDialog(msg) { return window.confirm(msg); }
 
+let formEntryDialogCount = 0;
+
 function createFormModal(selector, title, buttonText, enabled = true) {
   const form = document.querySelector(selector);
   if (!form) return { form: null, close() {} };
@@ -55,11 +57,12 @@ function createFormModal(selector, title, buttonText, enabled = true) {
 
   const dialog = document.createElement('dialog');
   dialog.className = 'record-editor form-entry-dialog';
+  const dialogId = ++formEntryDialogCount;
   const heading = document.createElement('h2');
   heading.className = 'form-entry-title';
   heading.textContent = title;
-  dialog.setAttribute('aria-labelledby', 'form-entry-title');
-  heading.id = 'form-entry-title';
+  dialog.setAttribute('aria-labelledby', 'form-entry-title-' + dialogId);
+  heading.id = 'form-entry-title-' + dialogId;
 
   const submit = form.querySelector('button[type="submit"], button:not([type])');
   if (submit) {

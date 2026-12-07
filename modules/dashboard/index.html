@@ -44,10 +44,13 @@
               <p>Active share purchases; reversed transactions are excluded.</p></div>
             <div class="card"><div class="label">Emergency Fund</div>
               <div class="value ${d.emergency>=0?'pos':'neg'}">${fmtTZS(d.emergency)}</div>
-              <p>Emergency contributions received minus emergency expenses.</p></div>
+              <p>Emergency contributions received minus approved expenses and assistance.</p></div>
             <div class="card"><div class="label">Operations Fund</div>
               <div class="value ${d.operations>=0?'pos':'neg'}">${fmtTZS(d.operations)}</div>
-              <p>Family operations contributions received minus expenses.</p></div>
+              <p>Operations allocations received minus approved expenses.</p></div>
+            <div class="card"><div class="label">Loan Fund available</div>
+              <div class="value ${d.loanFund>=0?'pos':'neg'}">${fmtTZS(d.loanFund)}</div>
+              <p>Opening capital and added capital plus loan recoveries, less disbursements and approved costs.</p></div>
             <div class="card"><div class="label">Loan Outstanding</div>
               <div class="value">${fmtTZS(d.loanOutstanding)}</div>
               <p>Unpaid loan principal; interest is excluded.</p></div>

@@ -19,18 +19,66 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
+      const role = currentUser().role;
+      const canRequest = ['super_admin','group_admin','treasurer'].includes(role);
       try {
-        const { data: d } = await api('funds.summary',
-          { group_id: g, fund: 'emergency' });
+        const [{ data: d }, { members }, { requests }, { settings }] = await Promise.all([
+          api('funds.summary', { group_id: g, fund: 'emergency' }),
+          api('members.list', { group_id: g }),
+          api('assistance.list', { group_id: g }),
+          api('group-settings.get', { group_id: g })
+        ]);
+        const activeMembers = members.filter(member => member.status === 'active');
+        const memberOptions = activeMembers.map(member =>
+          `<option value="${esc(member.member_id)}">${esc(member.full_name)}</option>`).join('');
+        const approver = settings.emergency_approvers.includes(role);
         root.innerHTML = `
           <div class="cards">
             <div class="card"><div class="label">Collected</div>
               <div class="value pos">${fmtTZS(d.collected)}</div></div>
-            <div class="card"><div class="label">Expenses</div>
-              <div class="value neg">${fmtTZS(d.spent)}</div></div>
+            <div class="card"><div class="label">Approved expenses</div>
+              <div class="value neg">${fmtTZS(d.expense_spent)}</div></div>
+            <div class="card"><div class="label">Assistance disbursed</div>
+              <div class="value neg">${fmtTZS(d.assistance_disbursed)}</div></div>
             <div class="card"><div class="label">Balance</div>
               <div class="value ${d.balance>=0?'pos':'neg'}">${fmtTZS(d.balance)}</div></div>
           </div>
+          <form id="new-assistance">
+            <fieldset><legend>Request Emergency assistance</legend>
+              <div class="row-3">
+                <div class="field"><label>Beneficiary</label>
+                  <select name="beneficiary_member_id" required>${memberOptions}</select></div>
+                <div class="field"><label>Amount (TSh)</label>
+                  <input name="amount" type="number" min="0.01" step="0.01" required></div>
+                <div class="field"><label>Request date</label>
+                  <input name="requested_date" type="date"
+                    value="${new Date().toISOString().slice(0,10)}" required></div>
+              </div>
+              <div class="field"><label>Reason</label><textarea name="reason" required></textarea></div>
+              <div class="field"><label>Supporting reference</label><input name="reference"></div>
+              <p class="muted">Requests remain pending and do not reduce the balance until approved.</p>
+              <button type="submit">Submit request</button>
+            </fieldset>
+          </form>
+          <div class="toolbar"><strong>Emergency assistance requests</strong></div>
+          ${tableHtml([
+            { key:'requested_date', label:'Date', render: request => fmtDate(request.requested_date) },
+            { key:'beneficiary_member_id', label:'Beneficiary', render: request =>
+              esc(members.find(member => member.member_id === request.beneficiary_member_id)?.full_name || request.beneficiary_member_id) },
+            { key:'reason', label:'Reason' },
+            { key:'amount', label:'Amount', num:true, render: request => fmtTZS(request.amount) },
+            { key:'approval_status', label:'Approval', render: request => pill(request.approval_status) },
+            { key:'approved_by', label:'Approver' },
+            { key:'_a', label:'Actions', render: request => `
+              ${request.approval_status === 'pending' && approver
+                ? `<button class="small" data-approve-assistance="${esc(request.assistance_id)}">Approve</button>
+                   <button class="small danger" data-reject-assistance="${esc(request.assistance_id)}">Reject</button>` : ''}
+              ${request.approval_status === 'approved' && request.status !== 'reversed' &&
+                ['super_admin','group_admin'].includes(role)
+                ? `<button class="small danger" data-reverse-assistance="${esc(request.assistance_id)}">Reverse</button>` : ''}
+              ${request.rejection_reason ? `<span class="muted">${esc(request.rejection_reason)}</span>` : ''}
+            `}
+          ], requests)}
           <div class="toolbar">
             <strong>Emergency expenses</strong>
             <span class="spacer"></span>
@@ -41,9 +89,69 @@
             { key:'description', label:'Description' },
             { key:'amount', label:'Amount', num:true,
               render: r => fmtTZS(r.amount) },
+            { key:'approval_status', label:'Approval', render: r => pill(r.approval_status || 'approved') },
             { key:'recorded_by', label:'Recorded by' }
           ], d.expenses)}
         `;
+        const assistanceForm = createFormModal(
+          '#new-assistance', 'Request Emergency assistance', 'Request assistance',
+          canRequest && activeMembers.length > 0);
+        assistanceForm.form?.addEventListener('submit', async event => {
+          event.preventDefault();
+          const fd = new FormData(event.target);
+          try {
+            await api('assistance.create', {
+              group_id: g,
+              beneficiary_member_id: fd.get('beneficiary_member_id'),
+              amount: Number(fd.get('amount')),
+              requested_date: fd.get('requested_date'),
+              reason: fd.get('reason'),
+              reference: fd.get('reference')
+            });
+            assistanceForm.close();
+            toast('Assistance request submitted');
+            bootstrap();
+          } catch (error) { toast(error.message, 'error'); }
+        });
+        root.querySelectorAll('[data-approve-assistance]').forEach(button => {
+          button.onclick = async () => {
+            try {
+              await api('assistance.approve', {
+                group_id: g, assistance_id: button.dataset.approveAssistance
+              });
+              toast('Assistance approved and disbursed');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-reject-assistance]').forEach(button => {
+          button.onclick = async () => {
+            const values = await editRecord('Reject assistance request', [
+              { key: 'reason', label: 'Reason', required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('assistance.reject', {
+                group_id: g, assistance_id: button.dataset.rejectAssistance,
+                reason: values.reason
+              });
+              toast('Assistance request rejected');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-reverse-assistance]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Reverse this approved disbursement? The record remains in history.')) return;
+            try {
+              await api('assistance.reverse', {
+                group_id: g, assistance_id: button.dataset.reverseAssistance
+              });
+              toast('Assistance reversed');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }

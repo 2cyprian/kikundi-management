@@ -19,9 +19,16 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
-      const canEdit = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
+      const role = currentUser().role;
+      const canEdit = ['super_admin','group_admin','treasurer'].includes(role);
       try {
-        const { expenses } = await api('expenses.list', { group_id: g });
+        const [{ expenses }, { settings }] = await Promise.all([
+          api('expenses.list', { group_id: g }),
+          api('group-settings.get', { group_id: g })
+        ]);
+        const canApprove = expense => expense.fund_category === 'emergency'
+          ? settings.emergency_approvers.includes(role)
+          : ['super_admin','group_admin','treasurer'].includes(role);
         root.innerHTML = `
           <form id="new-expense">
             <fieldset><legend>Record expense</legend>
@@ -56,9 +63,15 @@
             { key:'description', label:'Description' },
             { key:'amount', label:'Amount', num:true,
               render: r => fmtTZS(r.amount) },
-            { key:'status', label:'Status', render: r => pill(r.status || 'active') },
+            { key:'approval_status', label:'Approval', render: r =>
+              pill(r.approval_status || 'approved') },
+            { key:'status', label:'Record', render: r => pill(r.status || 'active') },
             { key:'_a', label:'Actions', render: r => `
               ${r.status === 'void' ? '' : `
+                ${r.approval_status === 'pending' && canApprove(r) ? `
+                  <button class="small" data-approve-expense="${esc(r.expense_id)}">Approve</button>
+                  <button class="small danger" data-reject-expense="${esc(r.expense_id)}">Reject</button>
+                ` : ''}
                 ${canEdit ? `<button class="small ghost" data-edit-expense="${esc(r.expense_id)}">Edit details</button>` : ''}
                 ${['super_admin','group_admin'].includes(currentUser().role)
                   ? ` <button class="small danger" data-void-expense="${esc(r.expense_id)}">Void</button>` : ''}
@@ -80,7 +93,7 @@
               reference: fd.get('reference')
             });
             expenseForm.close();
-            toast('Expense recorded');
+            toast('Expense submitted for approval');
             bootstrap();
           } catch (err) { toast(err.message, 'error'); }
         });
@@ -110,6 +123,33 @@
               toast('Expense voided');
               bootstrap();
             } catch (err) { toast(err.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-approve-expense]').forEach(button => {
+          button.onclick = async () => {
+            try {
+              await api('expenses.approve', {
+                group_id: g, expense_id: button.dataset.approveExpense
+              });
+              toast('Expense approved');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-reject-expense]').forEach(button => {
+          button.onclick = async () => {
+            const values = await editRecord('Reject expense', [
+              { key: 'reason', label: 'Reason', required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('expenses.reject', {
+                group_id: g, expense_id: button.dataset.rejectExpense,
+                reason: values.reason
+              });
+              toast('Expense rejected');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
           };
         });
       } catch (e) {

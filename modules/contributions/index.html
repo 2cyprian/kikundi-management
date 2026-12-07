@@ -22,9 +22,10 @@
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
       const canRecord = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       try {
-        const [{ members }, { contributions }] = await Promise.all([
+        const [{ members }, { contributions }, { payments }] = await Promise.all([
           api('members.list', { group_id: g }),
-          api('contributions.list', { group_id: g, kind: KIND })
+          api('contributions.list', { group_id: g, kind: KIND }),
+          api('contributions.payments', { group_id: g })
         ]);
         const periodLabel = KIND === 'weekly' ? 'week' : 'month';
 
@@ -44,6 +45,9 @@
               render: r => fmtTZS(r.expected_amount) },
             { key:'paid_amount', label:'Paid', num:true,
               render: r => fmtTZS(r.paid_amount) },
+            { key:'allocation_mode', label:'Allocation', render: r =>
+              r.allocation_mode === 'split' ? 'Emergency + Operations'
+                : r.allocation_mode === 'emergency' ? 'Emergency' : 'Legacy fund' },
             { key:'status', label:'Status', render: r => pill(r.status) },
             { key:'_a', label:'Actions', render: r => `
               ${canRecord && r.status !== 'void' && r.status !== 'reversed' &&
@@ -61,6 +65,24 @@
                 ? ` <button class="small danger" data-reverse-contribution="${esc(r.contribution_id)}">Reverse</button>` : ''}
             `}
           ], contributions)}
+          <div class="toolbar"><strong>Payment history</strong></div>
+          ${tableHtml([
+            { key:'payment_date', label:'Date', render: payment => fmtDate(payment.payment_date) },
+            { key:'contribution_id', label:'Member / period', render: payment => {
+              const schedule = contributions.find(item => item.contribution_id === payment.contribution_id);
+              return schedule
+                ? `${esc(members.find(member => member.member_id === schedule.member_id)?.full_name || schedule.member_id)} · ${esc(schedule.contribution_period)}`
+                : esc(payment.contribution_id);
+            } },
+            { key:'amount_paid', label:'Paid', num:true, render: payment => fmtTZS(payment.amount_paid) },
+            { key:'emergency_amount', label:'Emergency', num:true, render: payment => fmtTZS(payment.emergency_amount) },
+            { key:'operations_amount', label:'Operations', num:true, render: payment => fmtTZS(payment.operations_amount) },
+            { key:'status', label:'Status', render: payment => pill(payment.status) },
+            { key:'_a', label:'Actions', render: payment =>
+              isActivePayment(payment) && ['super_admin','group_admin'].includes(currentUser().role)
+                ? `<button class="small danger" data-reverse-payment="${esc(payment.payment_id)}">Reverse payment</button>` : '' }
+          ], payments.filter(payment => contributions.some(item =>
+            item.contribution_id === payment.contribution_id)))}
         `;
 
         root.querySelectorAll('[data-kind]').forEach(b => {
@@ -135,8 +157,24 @@
             } catch (err) { toast(err.message, 'error'); }
           };
         });
+        root.querySelectorAll('[data-reverse-payment]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Reverse this individual payment? The payment record will remain in history.')) return;
+            try {
+              await api('contributions.payment.reverse', {
+                group_id: g, payment_id: button.dataset.reversePayment
+              });
+              toast('Payment reversed');
+              bootstrap();
+            } catch (err) { toast(err.message, 'error'); }
+          };
+        });
       } catch (e) {
         root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+
+      function isActivePayment(payment) {
+        return !['void', 'reversed', 'cancelled'].includes(String(payment.status || '').toLowerCase());
       }
     }
   </script>

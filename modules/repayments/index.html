@@ -30,7 +30,8 @@
         const loanOpts = active.map(l => {
           const m = members.find(x => x.member_id === l.member_id);
           return `<option value="${esc(l.loan_id)}">
-            ${esc(m?.full_name || l.member_id)} — TSh ${Number(l.principal).toLocaleString()}
+            ${esc(m?.full_name || l.member_id)} — principal ${fmtTZS(l.outstanding_principal)},
+            interest ${fmtTZS(l.outstanding_interest)}
           </option>`;
         }).join('') || '<option value="">No active loans</option>';
 
@@ -45,8 +46,12 @@
                 <div class="field"><label>Interest paid</label>
                   <input name="interest_paid" type="number" min="0" value="0" required></div>
               </div>
-              <div class="field"><label>Method</label>
-                <input name="method" value="cash"></div>
+              <div class="row">
+                <div class="field"><label>Method</label>
+                  <input name="method" value="cash"></div>
+                <div class="field"><label>Reference</label>
+                  <input name="reference"></div>
+              </div>
               <button>Record repayment</button>
             </fieldset>
           </form>
@@ -75,7 +80,7 @@
               loan_id: fd.get('loan_id'),
               principal_paid: Number(fd.get('principal_paid')),
               interest_paid: Number(fd.get('interest_paid')),
-              method: fd.get('method')
+              method: fd.get('method'), reference: fd.get('reference')
             });
             repaymentForm.close();
             toast('Repayment recorded');

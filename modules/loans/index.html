@@ -19,103 +19,197 @@
       const root = moduleRoot();
       const g = currentGroup();
       if (!g) { root.innerHTML = '<div class="empty">Select a group first.</div>'; return; }
-      const canEdit = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
+      const role = currentUser().role;
+      const canRequest = ['super_admin','group_admin','treasurer'].includes(role);
+      const canCancel = ['super_admin','group_admin'].includes(role);
       try {
-        const [{ members }, { loans }] = await Promise.all([
+        const [{ members }, { loans }, { data: fund }, { settings }] = await Promise.all([
           api('members.list', { group_id: g }),
-          api('loans.list', { group_id: g })
+          api('loans.list', { group_id: g }),
+          api('loan-fund.summary', { group_id: g }),
+          api('group-settings.get', { group_id: g })
         ]);
-        const memberOpts = members.map(m =>
-          `<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('');
+        const activeMembers = members.filter(member => member.status === 'active');
+        const memberOpts = activeMembers.map(member =>
+          `<option value="${esc(member.member_id)}">${esc(member.full_name)}</option>`).join('');
+        const approver = settings.loan_approvers.includes(role);
         root.innerHTML = `
+          <div class="cards">
+            <div class="card"><div class="label">Loan Fund available</div>
+              <div class="value ${fund.balance >= 0 ? 'pos' : 'neg'}">${fmtTZS(fund.balance)}</div></div>
+            <div class="card"><div class="label">Capital added</div>
+              <div class="value">${fmtTZS(fund.capital + fund.opening)}</div></div>
+            <div class="card"><div class="label">Outstanding loans</div>
+              <div class="value">${fmtTZS(loans.filter(loan => loan.status === 'active')
+                .reduce((sum, loan) => sum + Number(loan.outstanding_principal), 0))}</div></div>
+          </div>
+          <div class="toolbar">
+            <strong>Loan requests and accounts</strong>
+          </div>
           <form id="new-loan">
-            <fieldset><legend>Issue loan (collateral-checked)</legend>
+            <fieldset><legend>Request a loan</legend>
               <div class="row">
-                <div class="field"><label>Member</label>
+                <div class="field"><label>Share member</label>
                   <select name="member_id" required>${memberOpts}</select></div>
                 <div class="field"><label>Principal (TSh)</label>
                   <input name="principal" type="number" min="1" required></div>
               </div>
-              <div class="row-3">
-                <div class="field"><label>Interest rate (%)</label>
-                  <input name="interest_rate" type="number" value="5" required></div>
-                <div class="field"><label>Period (months)</label>
-                  <input name="months" type="number" value="3" required></div>
-                <div class="field"><label>Reference</label>
-                  <input name="reference"></div>
+              <div class="row">
+                <div class="field"><label>Repayment period (months)</label>
+                  <input name="months" type="number" min="1" step="1" value="3" required></div>
+                <div class="field"><label>Reference</label><input name="reference"></div>
               </div>
-              <button>Disburse loan</button>
+              <p class="muted">Interest: ${esc(settings.loan_interest_rate)}% (${esc(settings.loan_interest_method.replace(/_/g, ' '))}). Requests require approval and available Loan Fund cash.</p>
+              <button type="submit">Submit loan request</button>
             </fieldset>
           </form>
+          <form id="new-capital">
+            <fieldset><legend>Add Loan Fund capital</legend>
+              <div class="row-3">
+                <div class="field"><label>Amount (TSh)</label>
+                  <input name="amount" type="number" min="0.01" step="0.01" required></div>
+                <div class="field"><label>Date</label>
+                  <input name="date" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+                <div class="field"><label>Source</label><input name="source" required></div>
+              </div>
+              <div class="field"><label>Reference</label><input name="reference"></div>
+              <button type="submit">Record capital</button>
+            </fieldset>
+          </form>
+          <div class="toolbar"><strong>Loan Fund capital history</strong></div>
           ${tableHtml([
-            { key:'loan_date', label:'Date', render: r => fmtDate(r.loan_date) },
-            { key:'member_id', label:'Member', render: r =>
-              esc(members.find(m=>m.member_id===r.member_id)?.full_name || r.member_id) },
-            { key:'principal', label:'Principal', num:true,
-              render: r => fmtTZS(r.principal) },
-            { key:'total_due', label:'Total Due', num:true,
-              render: r => fmtTZS(r.total_due) },
-            { key:'due_date', label:'Due', render: r => fmtDate(r.due_date) },
-            { key:'status', label:'Status', render: r => pill(r.status) },
-            { key:'_a', label:'Actions', render: r => `
-              ${canEdit && r.status === 'active'
-                ? ` <button class="small ghost" data-edit-loan="${esc(r.loan_id)}">Edit</button>` : ''}
-              ${r.status === 'active' && ['super_admin','group_admin'].includes(currentUser().role)
-                ? ` <button class="small danger" data-cancel-loan="${esc(r.loan_id)}">Cancel</button>` : ''}
+            { key:'date', label:'Date', render: transaction => fmtDate(transaction.date) },
+            { key:'source', label:'Source' },
+            { key:'amount', label:'Amount', num:true, render: transaction => fmtTZS(transaction.amount) },
+            { key:'reference', label:'Reference' },
+            { key:'status', label:'Status', render: transaction => pill(transaction.status) },
+            { key:'_a', label:'Actions', render: transaction =>
+              canCancel && transaction.status !== 'reversed'
+                ? `<button class="small danger" data-reverse-capital="${esc(transaction.transaction_id)}">Reverse</button>` : '' }
+          ], fund.transactions)}
+          ${tableHtml([
+            { key:'loan_date', label:'Requested / issued', render: loan =>
+              fmtDate(loan.loan_date || loan.requested_at) },
+            { key:'member_id', label:'Member', render: loan =>
+              esc(members.find(member => member.member_id === loan.member_id)?.full_name || loan.member_id) },
+            { key:'principal', label:'Principal', num:true, render: loan => fmtTZS(loan.principal) },
+            { key:'interest_rate', label:'Rate / method', render: loan =>
+              `${esc(loan.interest_rate)}% · ${esc((loan.interest_method || 'flat_per_term').replace(/_/g, ' '))}` },
+            { key:'total_due', label:'Total due', num:true, render: loan => fmtTZS(loan.total_due) },
+            { key:'outstanding_principal', label:'Principal left', num:true,
+              render: loan => fmtTZS(loan.outstanding_principal) },
+            { key:'outstanding_interest', label:'Interest left', num:true,
+              render: loan => fmtTZS(loan.outstanding_interest) },
+            { key:'due_date', label:'Due', render: loan => fmtDate(loan.due_date) },
+            { key:'status', label:'Status', render: loan => pill(loan.status) },
+            { key:'_a', label:'Actions', render: loan => `
+              ${loan.status === 'pending' && approver
+                ? `<button class="small" data-approve-loan="${esc(loan.loan_id)}">Approve</button>
+                   <button class="small danger" data-reject-loan="${esc(loan.loan_id)}">Reject</button>` : ''}
+              ${canRequest && loan.status === 'active'
+                ? `<button class="small ghost" data-edit-loan="${esc(loan.loan_id)}">Edit due date</button>` : ''}
+              ${canCancel && ['pending','active'].includes(loan.status)
+                ? `<button class="small danger" data-cancel-loan="${esc(loan.loan_id)}">Cancel</button>` : ''}
             `}
           ], loans)}
         `;
         const loanForm = createFormModal(
-          '#new-loan', 'Issue loan', 'Issue loan', canEdit);
-        loanForm.form?.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.target);
+          '#new-loan', 'Request a loan', 'Request loan', canRequest && activeMembers.length > 0);
+        loanForm.form?.addEventListener('submit', async event => {
+          event.preventDefault();
+          const fd = new FormData(event.target);
           try {
             await api('loans.issue', {
               group_id: g, member_id: fd.get('member_id'),
               principal: Number(fd.get('principal')),
-              interest_rate: Number(fd.get('interest_rate')),
               months: Number(fd.get('months')),
               reference: fd.get('reference')
             });
             loanForm.close();
-            toast('Loan disbursed');
+            toast('Loan request submitted for approval');
             bootstrap();
-          } catch (err) { toast(err.message, 'error'); }
+          } catch (error) { toast(error.message, 'error'); }
+        });
+        const capitalForm = createFormModal(
+          '#new-capital', 'Add Loan Fund capital', 'Add capital', canRequest);
+        capitalForm.form?.addEventListener('submit', async event => {
+          event.preventDefault();
+          const fd = new FormData(event.target);
+          try {
+            await api('loan-fund.capital', {
+              group_id: g, amount: Number(fd.get('amount')),
+              date: fd.get('date'), source: fd.get('source'),
+              reference: fd.get('reference')
+            });
+            capitalForm.close();
+            toast('Loan Fund capital recorded');
+            bootstrap();
+          } catch (error) { toast(error.message, 'error'); }
+        });
+        root.querySelectorAll('[data-approve-loan]').forEach(button => {
+          button.onclick = async () => {
+            try {
+              await api('loans.approve', { group_id: g, loan_id: button.dataset.approveLoan });
+              toast('Loan approved and disbursed');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
+        });
+        root.querySelectorAll('[data-reject-loan]').forEach(button => {
+          button.onclick = async () => {
+            const values = await editRecord('Reject loan request', [
+              { key: 'reason', label: 'Reason', required: true }
+            ]);
+            if (!values) return;
+            try {
+              await api('loans.reject', {
+                group_id: g, loan_id: button.dataset.rejectLoan, reason: values.reason
+              });
+              toast('Loan request rejected');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
         });
         root.querySelectorAll('[data-edit-loan]').forEach(button => {
           button.onclick = async () => {
             const loan = loans.find(item => item.loan_id === button.dataset.editLoan);
-            const values = await editRecord('Edit loan terms', [
-              { key: 'principal', label: 'Principal (TSh)', type: 'number', min: 1, value: loan.principal, required: true },
-              { key: 'interest_rate', label: 'Interest rate (%)', type: 'number', min: 0, value: loan.interest_rate, required: true },
+            const values = await editRecord('Edit loan due date', [
               { key: 'due_date', label: 'Due date', type: 'date', value: fmtDate(loan.due_date), required: true }
             ]);
             if (!values) return;
             try {
               await api('loans.update', {
-                group_id: g, loan_id: loan.loan_id,
-                principal: Number(values.principal),
-                interest_rate: Number(values.interest_rate),
-                due_date: values.due_date
+                group_id: g, loan_id: loan.loan_id, due_date: values.due_date
               });
-              toast('Loan updated');
+              toast('Loan due date updated');
               bootstrap();
-            } catch (err) { toast(err.message, 'error'); }
+            } catch (error) { toast(error.message, 'error'); }
           };
         });
         root.querySelectorAll('[data-cancel-loan]').forEach(button => {
           button.onclick = async () => {
-            if (!confirmDialog('Cancel this loan? Loans with recorded repayments cannot be cancelled.')) return;
+            if (!confirmDialog('Cancel this loan? Requests or loans with repayments cannot be cancelled.')) return;
             try {
               await api('loans.cancel', { group_id: g, loan_id: button.dataset.cancelLoan });
               toast('Loan cancelled');
               bootstrap();
-            } catch (err) { toast(err.message, 'error'); }
+            } catch (error) { toast(error.message, 'error'); }
           };
         });
-      } catch (e) {
-        root.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+        root.querySelectorAll('[data-reverse-capital]').forEach(button => {
+          button.onclick = async () => {
+            if (!confirmDialog('Reverse this capital entry? Capital already used by the fund cannot be reversed.')) return;
+            try {
+              await api('loan-fund.reverse', {
+                group_id: g, transaction_id: button.dataset.reverseCapital
+              });
+              toast('Capital entry reversed');
+              bootstrap();
+            } catch (error) { toast(error.message, 'error'); }
+          };
+        });
+      } catch (error) {
+        root.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
       }
     }
   </script>
