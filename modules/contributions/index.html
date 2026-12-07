@@ -53,7 +53,7 @@
               ${canRecord && r.status !== 'void' && r.status !== 'reversed' &&
                   Number(r.paid_amount) < Number(r.expected_amount)
                 ? `<button class="small" data-pay="${esc(r.contribution_id)}"
-                    data-max="${r.expected_amount}">Record payment</button>` : ''}
+                    data-max="${Math.max(0, Number(r.expected_amount) - Number(r.paid_amount))}">Record payment</button>` : ''}
               ${canRecord && r.status !== 'void' && r.status !== 'reversed' &&
                   Number(r.paid_amount) === 0
                 ? ` <button class="small ghost" data-edit-contribution="${esc(r.contribution_id)}">Edit</button>` : ''}
@@ -103,6 +103,8 @@
         root.querySelectorAll('[data-pay]').forEach(b => {
           b.onclick = async () => {
             const values = await editRecord('Record contribution payment', [
+              { key: 'payment_date', label: 'Payment date', type: 'date',
+                value: new Date().toISOString().slice(0, 10), required: true },
               { key: 'paid_amount', label: 'Amount received (TSh)', type: 'number',
                 min: 0.01, step: 0.01, value: b.dataset.max, required: true },
               { key: 'method', label: 'Payment method', value: 'cash', required: true },
@@ -113,7 +115,8 @@
               await api('contributions.pay', {
                 contribution_id: b.dataset.pay,
                 paid_amount: Number(values.paid_amount),
-                method: values.method, reference: values.reference
+                method: values.method, reference: values.reference,
+                payment_date: values.payment_date
               });
               toast('Payment recorded');
               bootstrap();

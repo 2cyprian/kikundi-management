@@ -22,11 +22,12 @@
       const canPurchase = ['super_admin','group_admin','treasurer'].includes(currentUser().role);
       const canReverse = ['super_admin','group_admin'].includes(currentUser().role);
       try {
-        const [{ members }, { transactions }] = await Promise.all([
+        const [{ members }, { transactions }, { settings }] = await Promise.all([
           api('members.list', { group_id: g }),
-          api('shares.list', { group_id: g })
+          api('shares.list', { group_id: g }),
+          api('group-settings.get', { group_id: g })
         ]);
-        const memberOpts = members.map(m =>
+        const memberOpts = members.filter(m => m.status === 'active').map(m =>
           `<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('');
         const total = transactions
           .filter(t => t.status !== 'reversed')
@@ -40,7 +41,7 @@
               <div class="value">${transactions.length}</div></div>
           </div>
           <form id="new-share">
-            <fieldset><legend>Purchase shares (TSh 5,000 / share)</legend>
+            <fieldset><legend>Purchase shares (${fmtTZS(settings.share_price)} / share)</legend>
               <div class="row">
                 <div class="field"><label>Member</label>
                   <select name="member_id">${memberOpts}</select></div>

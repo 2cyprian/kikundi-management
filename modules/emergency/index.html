@@ -69,6 +69,7 @@
             { key:'amount', label:'Amount', num:true, render: request => fmtTZS(request.amount) },
             { key:'approval_status', label:'Approval', render: request => pill(request.approval_status) },
             { key:'approved_by', label:'Approver' },
+            { key:'status', label:'Record', render: request => pill(request.status || 'active') },
             { key:'_a', label:'Actions', render: request => `
               ${request.approval_status === 'pending' && approver
                 ? `<button class="small" data-approve-assistance="${esc(request.assistance_id)}">Approve</button>

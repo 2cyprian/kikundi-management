@@ -49,9 +49,10 @@ The system must track:
 - Recorded by
 - Transaction status
 
-**Calculation:**
+**Calculations:**
 
-Total Share Value = Total Shares × configured share price
+- Purchase amount = shares purchased × configured share price.
+- Member share value = sum of active recorded share transaction amounts.
 
 The configured price applies to new purchases. Historical transactions retain
 their recorded amounts.
@@ -155,7 +156,8 @@ Pending or rejected disbursements must not reduce the available balance.
 
 # 6. Office Operations Fund
 
-The Office Operations Fund receives TSh 250 weekly from each share member.
+The Office Operations Fund receives the remainder of each share member's
+weekly payment (TSh 250 by default).
 
 It is used for approved group administration and office expenses.
 
@@ -194,6 +196,9 @@ Supported methods are flat per term and simple annual. The rate and method are
 captured on each loan request; repayments cannot exceed remaining principal or
 interest due.
 
+Flat per term interest is principal × rate. Simple annual interest is
+principal × annual rate × term months ÷ 12.
+
 The system must track:
 
 - Member
@@ -212,7 +217,9 @@ The system must track:
 
 The system must preserve the member's actual share ownership when a loan is issued.
 
-Available Share Collateral = Total Share Value − Outstanding Loan Principal
+Maximum Eligible Loan = Total Recorded Share Value × Configured Loan-to-Share Ratio
+
+Remaining Collateral Capacity = Maximum Eligible Loan − Outstanding Loan Principal
 
 Principal repayments restore available collateral. Interest payments do not.
 

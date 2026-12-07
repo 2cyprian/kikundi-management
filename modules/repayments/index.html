@@ -47,6 +47,9 @@
                   <input name="interest_paid" type="number" min="0" value="0" required></div>
               </div>
               <div class="row">
+                <div class="field"><label>Payment date</label>
+                  <input name="payment_date" type="date"
+                    value="${new Date().toISOString().slice(0,10)}" required></div>
                 <div class="field"><label>Method</label>
                   <input name="method" value="cash"></div>
                 <div class="field"><label>Reference</label>
@@ -80,6 +83,7 @@
               loan_id: fd.get('loan_id'),
               principal_paid: Number(fd.get('principal_paid')),
               interest_paid: Number(fd.get('interest_paid')),
+              payment_date: fd.get('payment_date'),
               method: fd.get('method'), reference: fd.get('reference')
             });
             repaymentForm.close();
